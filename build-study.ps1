@@ -8,6 +8,7 @@ $env:TEMP = Join-Path $cache 'temp'
 $env:TMP = $env:TEMP
 @($env:GRADLE_USER_HOME,$env:ANDROID_USER_HOME,$env:TEMP) | ForEach-Object { New-Item -ItemType Directory -Force -Path $_ | Out-Null }
 $env:JAVA_TOOL_OPTIONS = ($env:JAVA_TOOL_OPTIONS + ' "-Djava.io.tmpdir=' + $env:TEMP + '" "-Duser.home=' + $cache + '"').Trim()
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $drive = [IO.Path]::GetPathRoot($PSScriptRoot)
 $jdks = @(
     $env:JAVA_HOME,
