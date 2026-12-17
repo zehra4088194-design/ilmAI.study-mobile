@@ -1,4 +1,4 @@
-# ilmAI.study-mobile · Android 0.3.0
+# ilmAI.study-mobile · Android 0.3.1
 
 Android Studio project for **ilmai.study**. Package **study.ilmai.mobile**. Java 17, Android 8 and later (API 26+), compile and target API 36. This is a development build. It uses the Study account, data policies and shared token wallet. It ships with purchases and ads off.
 
@@ -18,7 +18,8 @@ Choose **Explore offline** from sign-in. Open Space Exploration or Plants, pract
 
 - Email login, registration, recovery and Google PKCE use the configured Supabase project. Google needs the exact callback study.ilmai.mobile://auth/callback on the redirect allowlist. Confirm email templates and provider configuration in staging. Profiles, credentials and actions can affect real accounts. Use a dedicated test identity.
 - Home refreshes the shared balance every second while visible. Requests never overlap. The wallet service can show unavailable if the backend is absent or the wallet is uninitialized. Device time and network latency can delay updates.
-- Explore includes smart syllabus tests, saved attempts, adaptive MCQ practice, revision, flashcards, tutor, planner, library downloads, scan, assignments, family links, teacher classrooms and institutional views. Teacher test generation checks role, plan, active syllabus and verified rewards. Changes made in the PDF editor affect exports. Class assignment uses the original approved server test.
+- Explore includes smart syllabus tests, saved attempts, adaptive MCQ practice, revision, flashcards, tutor, planner, library downloads, scan, Ask a Teacher, student applications, Age Counter, verified Opportunities, assignments, family links, teacher classrooms and institutional views. Teacher test generation checks role, plan, active syllabus and verified rewards. Changes made in the PDF editor affect exports. Class assignment uses the original approved server test.
+- Career Counselor, avatar customization, live classes and school administration currently open in the Study website. The admin panel remains web-based.
 - Chat history, personal bookmarks, planner tasks and offline reading are scoped to the account on this device. The tutor route supports independent school and college students with a completed profile. Teacher and university tools have their own routes. Institutional administration, live Quran sessions, live competition entry and some video playback open external pages. Notifications are an in-app inbox.
 
 ## Backend and rollout
