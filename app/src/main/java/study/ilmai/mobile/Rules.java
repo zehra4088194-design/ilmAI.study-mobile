@@ -9,6 +9,11 @@ final class Rules {
             uid.equals(owner) && "FREE".equals(tier) && allowed && verified>0 &&
             verified<=now && now-verified<10000;
     }
+    static boolean matchesQuery(String content,String query){
+        String hay=content.toLowerCase(Locale.ROOT);
+        for(String part:query.trim().toLowerCase(Locale.ROOT).split("\\s+"))if(!hay.contains(part))return false;
+        return true;
+    }
     static int count(String input,int max) {
         try {int n=Integer.parseInt(input.trim()); if(n>=0 && n<=max)return n;}catch(NumberFormatException ignored){}
         throw new IllegalArgumentException("Enter a whole number between 0 and "+max+".");
