@@ -124,7 +124,17 @@ jobs:
                           if len(v)==4:shell('input','tap',str((v[0]+v[2])//2),str((v[1]+v[3])//2));time.sleep(2);break
           def back():
               shell('input','keyevent','4');time.sleep(1)
-          def run(group,size,density,projects=True):
+          def type_field(label,value):
+              for _ in range(3):
+                  for e in dump().iter('node'):
+                      if e.get('class','').endswith('EditText') and e.get('text')==label:
+                          nums=list(map(int,re.findall(r'\d+',e.get('bounds',''))))
+                          if len(nums)==4:
+                              shell('input','tap',str((nums[0]+nums[2])//2),str((nums[1]+nums[3])//2))
+                              shell('input','text',value.replace(' ','%s'))
+                              shell('input','keyevent','4');time.sleep(1);return True
+              return False
+          def run(group,size,density,projects=False):
               shell('wm','size',size);shell('wm','density',str(density));time.sleep(2);start()
               snap(group,'01-sign-in','Welcome back')
               if not click('Explore offline',True): return
@@ -133,8 +143,15 @@ jobs:
                   snap(group,'03-quick-maths','Quick maths');back()
               if click('Write a paper',True):
                   snap(group,'04-paper-editor','Paper editor')
-                  if group=='phone' and click('Add a question',True):
-                      snap(group,'05-add-question','Add question');back()
+                  if click('Add a question',True):
+                      if type_field('Question and parts','Explain photosynthesis'):
+                          type_field('Teacher answer only','Plants make food using light')
+                          snap(group,'05-add-question','Add question')
+                          if click('Save question',True):
+                              snap(group,'06-complete-paper','Paper editor')
+                          else: back()
+                      else:
+                          snap(group,'05-add-question','Add question');back()
                   back()
               if projects:
                   # Restart navigation so paper scroll position cannot affect projects.
@@ -151,18 +168,18 @@ jobs:
           try:
               shell('cmd','uimode','night','no')
           except Exception: pass
+          run('tablet-7','1080x1920',240)
+          run('tablet-10','1440x2560',240)
           run('phone','1080x1920',360)
-          run('tablet-7','1080x1920',240,False)
-          run('tablet-10','1440x2560',240,False)
           shell('wm','size','reset');shell('wm','density','reset')
-          assert len(list(P.glob('phone/*.png')))>=2, 'Need at least two usable phone captures'
+          assert len(list(P.glob('tablet-7/*.png')))>=4 and len(list(P.glob('tablet-10/*.png')))>=4, 'Need four screenshots per tablet configuration'
           
           PY
           python3 /tmp/store_capture.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: play-store-screenshots-v031
+          name: play-store-tablets-v031
           path: store-screenshots/
           if-no-files-found: error
           retention-days: 7
