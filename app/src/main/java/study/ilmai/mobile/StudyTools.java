@@ -17,40 +17,60 @@ final class StudyTools {
     final MainActivity a;final StudyApi api;
     StudyTools(MainActivity a){this.a=a;api=a.api;}
     void go(String title,String sub,Runnable target){a.card(title,sub,()->a.push(target));}
+    static final class Module {
+        final String group,title,detail;final Runnable action;
+        Module(String group,String title,String detail,Runnable action){this.group=group;this.title=title;this.detail=detail;this.action=action;}
+    }
     void explore(){
-        a.page("Explore","Learning tools and your community");
+        a.page("Explore","Find the learning tools you need");
+        EditText query=a.field("Search tools and modules","",1);
         a.pair("My account",()->a.push(a::account),"Downloads",()->a.push(a.vault::offline));
-        a.section("Learn and prepare");
-        go("Test Paper Studio","Teachers • create, edit and print",()->a.practice.books(true));
-        go("Practice and full tests","MCQ, written questions and numericals",()->a.practice.books(false));
-        go("Ask a Teacher","Post an academic question and read replies",this::doubts);
-        go("Age Counter","Calculate your age in years, months and days",this::ageCounter);
-        go("Opportunities","Browse verified opportunities and save them",()->opportunities(false));
-        go("Library","Books, reading material and PDFs",()->a.vault.library(0,""));
-        go("Past papers","Verified exams by year",()->a.vault.past(0));
-        go("Textbooks and lectures","Subjects, chapters and videos",a.vault::subjects);
-        go("Scan and solve","Choose a photo of a question",this::scan);
-        go("Writing and creation","Essays, humanizer, images and summaries",this::ai);
-        go("Revision cards","Notes, bookmarks and flashcards",this::revision);
-        go("Study planner","Daily checklist and AI routine",this::planner);
-        go("Projects","Space Exploration, Plants and project builder",a.school::projects);
-        go("Progress","Study time, marks and achievements",this::progress);
-        a.section("Connect");
-        go("Study buddies","Invitations and student messages",a.school::chats);
-        go("Family","Link a student account and track goals",a.school::family);
-        if(a.teacher()||"student".equals(a.profile.optString("role")))go("My classes","Assignments, marks and attendance",new Classroom(a)::home);
-        if("student".equals(a.profile.optString("role")))go("Student applications","Write to your school or college",a.school::studentApplications);
-        go("School and college","Memberships, homework, staff and classes",a.school::institution);
-        go("University","Academic tools and research",a.school::university);
-        go("Games and competitions","Practice, rankings and challenges",a.school::games);
-        go("Kids and Quran","Reading and daily practice",a.school::kids);
-        go("Notifications","Your Study inbox",a.school::notifications);
-        a.section("More Study tools (open in browser)");
-        a.note("These specialist tools open Study in your browser. Sign in there if it asks.");
-        a.link("Career Counselor",()->a.external("/career"));
-        a.link("Avatar customizer",()->a.external("/avatar"));
-        a.link("Live classes",()->a.external("/live-class"));
-        a.link("Full Study dashboard",()->a.external("/dashboard"));
+        ArrayList<Module> modules=new ArrayList<>();
+        String learn="Learn and prepare",work="Your workspace",community="Connect",more="More on Study web";
+        if(a.teacher())modules.add(new Module(learn,"Test Paper Studio","Teachers • create, edit and print",()->a.practice.books(true)));
+        if(!a.parent())modules.add(new Module(learn,"Practice and full tests","MCQ, written questions and numericals",()->a.practice.books(false)));
+        modules.add(new Module(learn,"Ask a Teacher","Post an academic question and read replies",this::doubts));
+        modules.add(new Module(learn,"Library","Books, reading material and PDFs",()->a.vault.library(0,"")));
+        modules.add(new Module(learn,"Past papers","Verified exams by year",()->a.vault.past(0)));
+        modules.add(new Module(learn,"Textbooks and lectures","Subjects, chapters and videos",a.vault::subjects));
+        modules.add(new Module(learn,"Scan and solve","Choose a photo of a question",this::scan));
+        modules.add(new Module(learn,a.teacher()?"Teacher AI assistant":a.university()?"University assistant":a.parent()?"Family learning":"AI Tutor","Use your Study allowance",a::roleTool));
+        modules.add(new Module(work,"Writing and creation","Essays, humanizer, images and summaries",this::ai));
+        modules.add(new Module(work,"Paper drafts","Write, edit and export a local paper",a.practice::manualPaper));
+        modules.add(new Module(work,"Revision cards","Notes, bookmarks and flashcards",this::revision));
+        modules.add(new Module(work,"Study planner","Daily checklist and AI routine",this::planner));
+        modules.add(new Module(work,"Projects","Space Exploration, Plants and project builder",a.school::projects));
+        modules.add(new Module(work,"Age Counter","Calculate years, months and days",this::ageCounter));
+        modules.add(new Module(work,"Opportunities","Browse verified opportunities and save them",()->opportunities(false)));
+        modules.add(new Module(work,"Progress","Study time, marks and achievements",this::progress));
+        if(!a.parent()&&!a.teacher())modules.add(new Module(community,"Study buddies","Invitations and student messages",a.school::chats));
+        if(!a.teacher())modules.add(new Module(community,"Family","Link a student account and track goals",a.school::family));
+        if(a.teacher()||"student".equals(a.profile.optString("role")))modules.add(new Module(community,"My classes","Assignments, marks and attendance",new Classroom(a)::home));
+        if("student".equals(a.profile.optString("role")))modules.add(new Module(community,"Student applications","Write to your school or college",a.school::studentApplications));
+        modules.add(new Module(community,"School and college","Memberships, homework, staff and classes",a.school::institution));
+        if(a.university())modules.add(new Module(community,"University","Academic tools and research",a.school::university));
+        modules.add(new Module(community,"Games and competitions","Practice, rankings and challenges",a.school::games));
+        modules.add(new Module(community,"Kids and Quran","Reading and daily practice",a.school::kids));
+        modules.add(new Module(community,"Notifications","Your Study inbox",a.school::notifications));
+        modules.add(new Module(more,"Career Counselor","Open in your browser",()->a.external("/career")));
+        modules.add(new Module(more,"Avatar customizer","Open in your browser",()->a.external("/avatar")));
+        modules.add(new Module(more,"Live classes","Open in your browser",()->a.external("/live-class")));
+        modules.add(new Module(more,"Full Study dashboard","Open in your browser",()->a.external("/dashboard")));
+        LinearLayout list=a.col();a.put(list);
+        Runnable render=()->{
+            list.removeAllViews();String previous="";
+            for(Module m:modules){
+                if(!Rules.matchesQuery(m.title+" "+m.detail+" "+m.group,val(query)))continue;
+                if(!previous.equals(m.group)){TextView heading=a.text(m.group,17,a.ink,true);heading.setPadding(0,a.dp(8),0,0);a.add(list,heading,10);previous=m.group;}
+                a.cardInto(list,m.title,m.detail,()->a.push(m.action));
+            }
+            if(list.getChildCount()==0)a.add(list,a.text("No tools match your search.",15,a.muted,false),8);
+        };
+        query.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){render.run();}
+            public void afterTextChanged(android.text.Editable e){}
+        });render.run();
     }
     void ageCounter(){
         a.page("Age Counter","Your date of birth stays on this device");
