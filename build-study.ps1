@@ -9,10 +9,47 @@ $env:TMP = $env:TEMP
 @($env:GRADLE_USER_HOME,$env:ANDROID_USER_HOME,$env:TEMP) | ForEach-Object { New-Item -ItemType Directory -Force -Path $_ | Out-Null }
 $env:JAVA_TOOL_OPTIONS = ($env:JAVA_TOOL_OPTIONS + ' "-Djava.io.tmpdir=' + $env:TEMP + '" "-Duser.home=' + $cache + '"').Trim()
 $drive = [IO.Path]::GetPathRoot($PSScriptRoot)
-$jdks = @($env:JAVA_HOME, (Join-Path $drive 'Android Studio\jbr'), (Join-Path $env:ProgramFiles 'Android\Android Studio\jbr'))
+$jdks = @(
+    $env:JAVA_HOME,
+    (Join-Path $drive 'Android Studio\jbr'),
+    (Join-Path $drive 'Android\Android Studio\jbr'),
+    (Join-Path $env:ProgramFiles 'Android\Android Studio\jbr'),
+    (Join-Path $env:ProgramFiles 'Eclipse Adoptium\jdk-17'),
+    (Join-Path $env:ProgramFiles 'Eclipse Adoptium\jdk-21'),
+    (Join-Path $env:ProgramFiles 'Microsoft\jdk-17'),
+    (Join-Path $env:ProgramFiles 'Microsoft\jdk-21'),
+    (Join-Path $env:LOCALAPPDATA 'Programs\Eclipse Adoptium\jdk-17')
+)
 $jdk = $jdks | Where-Object { $_ -and (Test-Path -LiteralPath "$_\bin\javac.exe") } | Select-Object -First 1
-if ($jdk) { $env:JAVA_HOME = $jdk; $env:PATH = "$jdk\bin;$env:PATH" }
-if (!(Get-Command javac.exe -ErrorAction SilentlyContinue)) { throw 'Select a compatible JDK (17 or 21) with JAVA_HOME.' }
+if (!$jdk) {
+    $jdkRoot = Join-Path $cache 'temurin-17'
+    $javac = Get-ChildItem -LiteralPath $jdkRoot -Filter 'javac.exe' -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($javac) { $jdk = Split-Path (Split-Path $javac.FullName -Parent) -Parent }
+    else {
+        $downloads = Join-Path $cache 'downloads'
+        New-Item -ItemType Directory -Force -Path $downloads, $jdkRoot | Out-Null
+        $url = 'https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse'
+        $archive = Join-Path $downloads 'temurin-17-windows-x64.zip'
+        Write-Host 'JDK 17 nahi mila. E drive par download kar raha hoon...'
+        Invoke-WebRequest -Uri $url -OutFile $archive
+        $checksumText = (Invoke-WebRequest -Uri ($url + '.sha256.txt')).Content.Trim()
+        $expectedHash = ($checksumText -split '\s+')[0].ToLowerInvariant()
+        if ($expectedHash -notmatch '^[a-f0-9]{64}$') { throw 'JDK checksum response invalid hai.' }
+        $actualHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actualHash -ne $expectedHash) {
+            Remove-Item -LiteralPath $archive -Force
+            throw 'JDK download checksum match nahi hua. Archive delete kar di gayi hai.'
+        }
+        Expand-Archive -LiteralPath $archive -DestinationPath $jdkRoot -Force
+        Remove-Item -LiteralPath $archive -Force
+        $javac = Get-ChildItem -LiteralPath $jdkRoot -Filter 'javac.exe' -File -Recurse | Select-Object -First 1
+        if (!$javac) { throw 'Downloaded JDK mein javac.exe nahi mila.' }
+        $jdk = Split-Path (Split-Path $javac.FullName -Parent) -Parent
+    }
+}
+$env:JAVA_HOME = $jdk
+$env:PATH = "$jdk\bin;$env:PATH"
+Write-Host "Using JDK at $jdk"
 if (!(Test-Path -LiteralPath 'local.properties')) {
     $candidates = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, (Join-Path $drive 'Android\Sdk'), (Join-Path $drive 'Android\android-sdk'), (Join-Path $env:LOCALAPPDATA 'Android\Sdk'))
     $sdk = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath "$_\platforms\android-36\android.jar") } | Select-Object -First 1

@@ -4,9 +4,9 @@ Android Studio project for **ilmai.study**. Package **study.ilmai.mobile**. Java
 
 ## Start on Windows
 
-1. Extract the whole distribution to a short writable path, for example E:\ilmAI.study-mobile. Open the folder containing settings.gradle in Android Studio. Use SDK Platform 36, Build Tools and a compatible JDK 17 or 21.
-2. Double-click build-study.bat to run checks and create app\build\outputs\apk\debug\app-debug.apk. The packaged ZIP contains the Gradle wrapper and both lesson bundles. First build downloads the Gradle distribution and Maven dependencies.
-3. The batch launcher places Gradle, Android user files and build temporary files under .local-build beside the project. It respects an existing SDK, including E:\Android\Sdk. Android Studio has separate IDE and SDK cache settings. Nothing is removed from C.
+1. Extract the whole distribution to a writable E: path, for example E:\ilmAI.study-mobile. Open the folder containing settings.gradle in Android Studio. Install Android SDK Platform 36 and Build Tools. The batch script detects an installed JDK 17 or 21. If it cannot find one, it downloads and verifies Temurin JDK 17 under .local-build on E:.
+2. Double-click build-study.bat to run checks and create app\build\outputs\apk\debug\app-debug.apk. The packaged ZIP contains the Gradle wrapper and both lesson bundles. The first run may download Gradle, Temurin JDK 17 and Maven dependencies to E:.
+3. Gradle caches, downloaded JDK, Android user files and temporary build files stay under .local-build beside the project. Set ANDROID_HOME to an SDK installed on E:, or install Platform 36 at E:\Android\Sdk. Android Studio has separate IDE and SDK cache settings.
 4. The Gradle project is at the repository root. Both 3D lessons are packaged from the local lessons directory by the prepareStudyLessons task. Android Studio and the Windows launcher use the same source. A separate checkout of the website is unnecessary for an Android build.
 5. For a future authorized local release, build-signed.bat prompts for a new version code, existing upload keystore path, alias and masked passwords. It builds a release APK and AAB and checks the bundle signature. Confirm the correct upload certificate in Play Console first. Keep key material outside this folder. The script never uploads files or enables live billing or ads.
 
