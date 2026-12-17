@@ -3,6 +3,8 @@ package study.ilmai.mobile;
 import android.webkit.*;
 import android.widget.*;
 import android.net.Uri;
+import android.view.ViewGroup;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.io.*;
 import java.util.*;
 import org.json.*;
@@ -286,31 +288,65 @@ final class School {
         a.card("Plants","Explore leaves, plant cells and photosynthesis",()->a.push(()->project("plants")));
         go("AI project builder",()->a.tools.prompt("project","Project builder","Your project idea","one_liner"));
     }
+    void project(String slug){projectOverview(slug,false);}
+    void projectOverview(String slug,boolean failed){
+        boolean plants="plants".equals(slug);
+        a.page(plants?"Plants":"Space Exploration","Interactive project · available offline");
+        if(failed)a.note("The interactive renderer could not continue on this device. You can still read the lesson below or try again.");
+        a.btn(failed?"Try interactive 3D again":"Open interactive 3D",()->a.push(()->renderProject(slug)));
+        a.section(plants?"Quick lesson: plant life":"Quick lesson: our solar system");
+        if(plants){
+            a.card("Roots","Absorb water and mineral nutrients, and help anchor a plant.",null);
+            a.card("Leaves","Use light energy to make sugars through photosynthesis. Gas exchange occurs through tiny openings called stomata.",null);
+            a.card("Flowers and seeds","Flowers support reproduction in flowering plants. Seeds contain a young plant and can develop into a new plant.",null);
+            a.card("From cell to ecosystem","Plant cells contain structures such as a cell wall and, in photosynthetic tissues, chloroplasts. Plants provide food and habitat in ecosystems.",null);
+        }else{
+            a.card("The Sun","A star at the centre of our solar system. Its gravity keeps the planets in orbit.",null);
+            a.card("Inner planets","Mercury, Venus, Earth and Mars are rocky planets.",null);
+            a.card("Outer planets","Jupiter and Saturn are gas giants; Uranus and Neptune are ice giants.",null);
+            a.card("Beyond the planets","Asteroids, comets, dwarf planets and many other objects orbit the Sun.",null);
+        }
+        a.link("Open project on Study web",()->a.external("/projects/"+slug));
+    }
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
-    void project(String slug){
-        // Only the bundled 3D lessons use an isolated local renderer. Never expose session data or a JS bridge.
-        a.page(slug.equals("plants")?"Plants":"Space Exploration","");
+    void renderProject(String slug){
+        // Only bundled lessons are allowed. No account data or JS bridge enters the renderer.
+        a.page(slug.equals("plants")?"Plants":"Space Exploration","Interactive 3D");
         String prefix="/project-experiences/"+slug+"/",domain="appassets.androidplatform.net";
         try(InputStream ignored=a.getAssets().open(prefix.substring(1)+"index.html")){}
-        catch(IOException e){a.link("Open this project on Study",()->a.external("/projects/"+slug));return;}
+        catch(IOException e){a.replace(()->projectOverview(slug,true));return;}
         WebView view=new WebView(a);WebSettings settings=view.getSettings();
         settings.setJavaScriptEnabled(true);settings.setAllowContentAccess(false);settings.setAllowFileAccess(false);
         settings.setBlockNetworkLoads(true);settings.setDomStorageEnabled(false);
+        settings.setMediaPlaybackRequiresUserGesture(true);
+        int generation=a.epoch;AtomicBoolean released=new AtomicBoolean(false);
+        Runnable close=()->{
+            if(!released.compareAndSet(false,true))return;
+            if(view.getParent() instanceof ViewGroup)((ViewGroup)view.getParent()).removeView(view);
+            view.destroy();
+        };
+        Runnable fallback=()->a.ui.post(()->{if(a.valid(generation)){close.run();a.replace(()->projectOverview(slug,true));}});
         view.setWebViewClient(new WebViewClient(){
             public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}
+            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
+                close.run();fallback.run();return true;
+            }
+            @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError error){
+                if(r.isForMainFrame())fallback.run();
+            }
             public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
                 Uri u=r.getUrl();String p=u.getPath();
                 if("https".equals(u.getScheme())&&domain.equals(u.getHost())&&p!=null&&p.startsWith(prefix)&&!p.contains("..")&&!p.contains("\\")){
-                    String ext=MimeTypeMap.getFileExtensionFromUrl(u.toString());
-                    String mime=ext.equals("js")?"application/javascript":MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                    String ext=MimeTypeMap.getFileExtensionFromUrl(u.toString());String mime=ext.equals("js")?"application/javascript":MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
                     try{return new WebResourceResponse(mime==null?"application/octet-stream":mime,"UTF-8",a.getAssets().open(p.substring(1)));}
                     catch(IOException ignored){}
                 }
                 return new WebResourceResponse("text/plain","UTF-8",403,"Denied",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
             }
         });
-        a.body.addView(view,-1,Math.max(a.dp(320),a.getResources().getDisplayMetrics().heightPixels-a.dp(224)));
-        a.release=()->{view.stopLoading();a.body.removeView(view);view.destroy();};
+        a.body.addView(view,-1,Math.max(a.dp(320),a.getResources().getDisplayMetrics().heightPixels-a.dp(240)));
+        a.release=close;
+        a.scroll.post(()->{if(a.valid(generation)&&!released.get()){ViewGroup.LayoutParams p=view.getLayoutParams();p.height=Math.max(a.dp(320),a.scroll.getHeight()-a.dp(20));view.setLayoutParams(p);}});
         view.loadUrl("https://"+domain+prefix+"index.html");
     }
 }
