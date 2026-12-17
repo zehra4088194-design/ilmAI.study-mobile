@@ -6,6 +6,9 @@ import android.util.Base64;
 import java.io.*;
 import java.util.*;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.Period;
+import java.time.temporal.ChronoUnit;
 import org.json.*;
 import static study.ilmai.mobile.StudyApi.*;
 import static study.ilmai.mobile.MainActivity.*;
@@ -21,6 +24,8 @@ final class StudyTools {
         go("Test Paper Studio","Teachers • create, edit and print",()->a.practice.books(true));
         go("Practice and full tests","MCQ, written questions and numericals",()->a.practice.books(false));
         go("Ask a Teacher","Post an academic question and read replies",this::doubts);
+        go("Age Counter","Calculate your age in years, months and days",this::ageCounter);
+        go("Opportunities","Browse verified opportunities and save them",()->opportunities(false));
         go("Library","Books, reading material and PDFs",()->a.vault.library(0,""));
         go("Past papers","Verified exams by year",()->a.vault.past(0));
         go("Textbooks and lectures","Subjects, chapters and videos",a.vault::subjects);
@@ -40,7 +45,63 @@ final class StudyTools {
         go("Games and competitions","Practice, rankings and challenges",a.school::games);
         go("Kids and Quran","Reading and daily practice",a.school::kids);
         go("Notifications","Your Study inbox",a.school::notifications);
-        a.link("More on Study web",()->a.external("/dashboard"));
+        a.section("More Study tools (open in browser)");
+        a.note("These specialist tools open Study in your browser. Sign in there if it asks.");
+        a.link("Career Counselor",()->a.external("/career"));
+        a.link("Avatar customizer",()->a.external("/avatar"));
+        a.link("Live classes",()->a.external("/live-class"));
+        a.link("Full Study dashboard",()->a.external("/dashboard"));
+    }
+    void ageCounter(){
+        a.page("Age Counter","Your date of birth stays on this device");
+        EditText dob=a.field("Date of birth (YYYY-MM-DD)","",1);
+        a.link("Choose date",()->{
+            LocalDate today=LocalDate.now();
+            new android.app.DatePickerDialog(a,(view,year,month,day)->dob.setText(String.format(Locale.ROOT,"%04d-%02d-%02d",year,month+1,day)),
+                today.getYear()-18,today.getMonthValue()-1,today.getDayOfMonth()).show();
+        });
+        TextView result=a.note("Enter your birth date to calculate your exact age.");
+        a.btn("Calculate",()->{
+            try{
+                LocalDate birth=LocalDate.parse(val(dob)),today=LocalDate.now();
+                if(birth.isAfter(today)){a.toast("Date of birth cannot be in the future.");return;}
+                Period age=Period.between(birth,today);
+                LocalDate next=birth.plusYears(today.getYear()-birth.getYear());
+                if(!next.isAfter(today))next=next.plusYears(1);
+                long days=ChronoUnit.DAYS.between(birth,today),until=ChronoUnit.DAYS.between(today,next);
+                result.setText(age.getYears()+" years, "+age.getMonths()+" months, "+age.getDays()+" days\nTotal days lived: "+days+"\nNext birthday: "+next+" (in "+until+" days)");
+            }catch(java.time.format.DateTimeParseException invalid){a.toast("Enter a real date in YYYY-MM-DD format.");}
+        });
+    }
+    void opportunities(boolean savedOnly){
+        a.page(savedOnly?"Saved opportunities":"Opportunities","Verified opportunities from Study");
+        a.pair("Browse all",()->opportunities(false),"Saved",()->opportunities(true));
+        a.task(()->{
+            JSONArray items=api.rows("opportunities","select=id,type,title,description,deadline,external_url&is_verified=eq.true&order=deadline.asc.nullsfirst&limit=100");
+            JSONArray marks=api.rows("opportunity_bookmarks",a.own()+"&select=opportunity_id,reminder_date");
+            HashSet<String> saved=new HashSet<>();for(int i=0;i<marks.length();i++)saved.add(row(marks,i).optString("opportunity_id"));
+            return new Object[]{items,saved};
+        },data->{
+            JSONArray items=(JSONArray)data[0];@SuppressWarnings("unchecked") HashSet<String> saved=(HashSet<String>)data[1];
+            int shown=0;
+            for(int i=0;i<items.length();i++){
+                JSONObject item=row(items,i);String id=item.optString("id");if(savedOnly&&!saved.contains(id))continue;shown++;
+                String deadline=str(item,"deadline","No deadline listed");
+                String details=str(item,"type","Opportunity")+"   ·   "+deadline+(saved.contains(id)?"   ·   Saved":"");
+                a.card(item.optString("title","Opportunity"),details,()->a.push(()->opportunityDetail(item,saved.contains(id))));
+            }
+            if(shown==0)a.note(savedOnly?"You have not saved any opportunities yet.":"No verified opportunities are available right now.");
+        });
+    }
+    void opportunityDetail(JSONObject item,boolean saved){
+        a.page(item.optString("title","Opportunity"),str(item,"type","Verified opportunity"));
+        a.note(str(item,"description","No description is available."));
+        String deadline=str(item,"deadline","");if(!deadline.isEmpty())a.note("Deadline   "+deadline);
+        String url=str(item,"external_url","");
+        if(url.startsWith("https://"))a.link("Open application website",()->a.external(url));
+        String id=item.optString("id");
+        if(saved)a.btn("Remove from saved",()->a.task(()->api.write("opportunity_bookmarks",a.own()+"&opportunity_id=eq."+enc(id),null),ok->{a.toast("Removed from saved");a.back();}));
+        else a.btn("Save opportunity",()->a.task(()->api.write("opportunity_bookmarks",null,obj("student_id",a.owner,"opportunity_id",id,"reminder_date",JSONObject.NULL)),ok->{a.toast("Opportunity saved");a.back();}));
     }
     void chat(){
         a.page("AI Tutor","Uses your existing Study allowance");
