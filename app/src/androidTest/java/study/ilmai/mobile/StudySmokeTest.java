@@ -24,6 +24,8 @@ public class StudySmokeTest {
     @Test public void accountNavigation(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(a->{
+                assertEquals(android.content.Intent.ACTION_MAIN,a.getIntent().getAction());
+                assertNull(a.getIntent().getData());
                 assertFalse(BuildConfig.TEST_ADS);assertFalse(BuildConfig.TEST_STORE);
                 assertNotNull(find(a.body,"Sign in"));
                 find(a.body,"Create account").performClick();

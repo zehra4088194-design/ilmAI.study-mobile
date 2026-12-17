@@ -45,7 +45,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         super.onCreate(b);api=new StudyApi(getApplicationContext());theme();
         getOnBackPressedDispatcher().addCallback(this,new androidx.activity.OnBackPressedCallback(true){public void handleOnBackPressed(){back();}});
         school=new School(this);tools=new StudyTools(this);practice=new Practice(this);services=new Services(this);
-        vault=new Vault(this);Uri link=getIntent().getData();setIntent(new Intent());
+        vault=new Vault(this);
+        Uri link=getIntent().getData();
+        // Consume callback data once. Keep a regular launcher intent intact across the activity lifecycle.
+        if(link!=null)setIntent(new Intent(this,MainActivity.class).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER));
         if(link!=null&&!api.signedIn())callback(link);else if(api.signedIn())loadProfile();else login();
     }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if(i.getData()!=null&&!api.signedIn())callback(i.getData());}
