@@ -5,6 +5,8 @@ import android.content.*;
 import android.content.res.Configuration;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.*;
 import android.text.InputType;
@@ -22,6 +24,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     interface Result<T> { void use(T value)throws Exception; }
     final Handler ui=new Handler(Looper.getMainLooper());
     final ExecutorService work=Executors.newSingleThreadExecutor();
+    // Balance reads are short and independent; they must never queue ahead of user actions.
+    final ExecutorService walletWork=Executors.newSingleThreadExecutor();
     final ArrayDeque<Runnable> stack=new ArrayDeque<>();
     StudyApi api;
     JSONObject profile;
@@ -54,20 +58,23 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if(i.getData()!=null&&!api.signedIn())callback(i.getData());}
     @Override protected void onResume(){super.onResume();active=true;ui.removeCallbacks(poll);ui.post(poll);if(profile!=null)services.resume();}
     @Override protected void onPause(){active=false;ui.removeCallbacks(poll);services.pause();super.onPause();}
-    @Override protected void onDestroy(){epoch++;dispose();services.close();ui.removeCallbacksAndMessages(null);work.shutdownNow();super.onDestroy();}
-    void dispose(){picked=null;if(release!=null){release.run();release=null;}services.detach();balance=null;balancePending=false;}
+    @Override protected void onDestroy(){epoch++;dispose();services.close();ui.removeCallbacksAndMessages(null);walletWork.shutdownNow();work.shutdown();super.onDestroy();}
+    void dispose(){picked=null;if(release!=null){Runnable old=release;release=null;old.run();}services.detach();balance=null;}
     void theme(){
         dark=getPreferences(0).getBoolean("night",(getResources().getConfiguration().uiMode&48)==32);
-        bg=dark?0xff101721:0xfff4f6fa;ink=dark?0xfff0f5fc:0xff17223a;
-        muted=dark?0xffb3c3d3:0xff53627a;line=dark?0xff314354:0xffdfe6ef;
-        panel=dark?0xff1c2937:Color.WHITE;accent=dark?0xffacb6ff:0xff4138b9;
-        soft=dark?0xff303458:0xffeaeaff;
+        bg=dark?0xff14131e:0xfff6f5fa;ink=dark?0xfff4f2ff:0xff201c32;
+        muted=dark?0xffbbb6ce:0xff635e77;line=dark?0xff39344b:0xffe8e3ef;
+        panel=dark?0xff221e32:Color.WHITE;accent=dark?0xffc3afff:0xff6143bb;
+        soft=dark?0xff3a2e58:0xffeee8ff;
         getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(panel);
         getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     }
     int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     GradientDrawable shape(int c,int border,int radius){
         GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(radius));if(border!=0)d.setStroke(dp(1),border);return d;
+    }
+    android.graphics.drawable.Drawable touchShape(int c,int border,int radius){
+        return new RippleDrawable(ColorStateList.valueOf(dark?0x287f6dce:0x206d45d6),shape(c,border,radius),shape(Color.WHITE,0,radius));
     }
     LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     LinearLayout rowLayout(){LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
@@ -79,13 +86,13 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     void flex(LinearLayout l,View v){l.addView(v,new LinearLayout.LayoutParams(0,-2,1f));}
     TextView text(String s,int size,int color,boolean bold){
         TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);
-        t.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));t.setLineSpacing(dp(2),1.08f);return t;
+        t.setTypeface(Typeface.create(bold?"sans-serif-medium":"sans-serif",Typeface.NORMAL));t.setLineSpacing(dp(2),1.08f);return t;
     }
     void section(String title){TextView t=text(title,17,ink,true);t.setPadding(0,dp(10),0,0);put(t);}
     TextView note(String s){TextView t=text(s,15,muted,false);t.setTextIsSelectable(true);put(t);return t;}
     TextView button(String label,Runnable action,boolean primary){
         TextView b=text(label,15,primary?Color.WHITE:accent,true);b.setGravity(Gravity.CENTER);
-        b.setMinHeight(dp(50));pad(b,12,12);b.setBackground(shape(primary?0xff4840ca:soft,0,14));
+        b.setMinHeight(dp(50));pad(b,12,12);b.setBackground(touchShape(primary?0xff6243ce:soft,0,15));
         b.setOnClickListener(v->safe(action));b.setFocusable(true);return b;
     }
     void btn(String label,Runnable action){put(button(label,action,true));}
@@ -93,19 +100,20 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     void pair(String a,Runnable x,String b,Runnable y){
         LinearLayout l=rowLayout();flex(l,button(a,x,false));l.addView(new Space(this),dp(9),1);flex(l,button(b,y,false));put(l);
     }
-    LinearLayout card(String label,String detail,Runnable action){
-        LinearLayout box=col();box.setBackground(shape(panel,line,17));pad(box,17,15);
+    LinearLayout card(String label,String detail,Runnable action){return cardInto(body,label,detail,action);}
+    LinearLayout cardInto(LinearLayout host,String label,String detail,Runnable action){
+        LinearLayout box=col();box.setBackground(action!=null?touchShape(panel,line,18):shape(panel,line,18));pad(box,17,16);
         LinearLayout row=rowLayout();flex(row,text(label,17,ink,true));
         if(action!=null){row.addView(text("  ›",21,accent,true));box.setFocusable(true);box.setOnClickListener(v->safe(action));}
         add(box,row,0);
         if(!detail.isEmpty()){TextView t=text(detail,14,muted,false);t.setPadding(0,dp(5),0,0);t.setTextIsSelectable(action==null);add(box,t,0);}
-        put(box);return box;
+        add(host,box,12);return box;
     }
     EditText field(String label,String value,int lines){
-        if(!label.isEmpty())add(body,text(label,13,muted,true),6);
-        EditText t=new EditText(this);t.setTextColor(ink);t.setTextSize(16);t.setText(value);t.setHint(label);
-        t.setHintTextColor(muted);pad(t,13,11);t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        t.setBackground(shape(panel,line,13));t.setSingleLine(lines==1);t.setMinLines(lines);t.setMinHeight(dp(48));put(t);return t;
+        TextView caption=null;if(!label.isEmpty()){caption=text(label,13,muted,true);add(body,caption,6);}
+        EditText t=new EditText(this);t.setId(View.generateViewId());if(caption!=null)caption.setLabelFor(t.getId());t.setTextColor(ink);t.setTextSize(16);t.setText(value);t.setHint(label);
+        t.setHintTextColor(muted);pad(t,14,12);t.setGravity(Gravity.START|(lines==1?Gravity.CENTER_VERTICAL:Gravity.TOP));
+        t.setBackground(shape(panel,line,14));t.setSingleLine(lines==1);t.setMinLines(lines);if(lines>1)t.setMaxLines(Math.max(lines,8));t.setMinHeight(dp(50));put(t);return t;
     }
     EditText password(String label){EditText t=field(label,"",1);t.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);return t;}
     EditText number(String s,int n){EditText t=field(s,""+n,1);t.setInputType(InputType.TYPE_CLASS_NUMBER);return t;}
@@ -145,29 +153,39 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     void back(){if(stack.size()>1){stack.pop();safe(stack.peek());}else if(profile!=null&&!"Home".equals(tab))root("Home",this::home);else finish();}
     void page(String title,String subtitle){
         epoch++;dispose();busy=false;
+        FrameLayout surface=new FrameLayout(this);surface.setBackgroundColor(bg);
         LinearLayout base=col();base.setBackgroundColor(bg);
-        if(Build.VERSION.SDK_INT>=30)base.setOnApplyWindowInsetsListener((v,i)->{
+        // Keep forms and paragraphs readable on large tablets without changing phone layout.
+        int max=getResources().getConfiguration().screenWidthDp>760?dp(760):-1;
+        surface.addView(base,new FrameLayout.LayoutParams(max,-1,Gravity.CENTER_HORIZONTAL));
+        if(Build.VERSION.SDK_INT>=30)surface.setOnApplyWindowInsetsListener((v,i)->{
             Insets in=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime()|WindowInsets.Type.displayCutout());
             v.setPadding(in.left,in.top,in.right,in.bottom);return i;});
-        setContentView(base);
-        header=col();pad(header,20,10);
+        setContentView(surface);
+        header=col();pad(header,20,12);
         LinearLayout top=rowLayout();
         if(stack.size()>1){TextView back=button("‹",this::back,false);back.setContentDescription("Back");back.setTextSize(23);top.addView(back,dp(46),dp(46));top.addView(new Space(this),dp(12),1);}
-        TextView logo=text("ilmAI   /   STUDY",12,accent,true);logo.setLetterSpacing(0.13f);flex(top,logo);
+        ImageView logoMark=new ImageView(this);logoMark.setImageResource(R.drawable.ic_launcher);logoMark.setImageTintList(null);
+        logoMark.setContentDescription(null);logoMark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        top.addView(logoMark,dp(31),dp(31));top.addView(new Space(this),dp(9),1);
+        TextView logo=text("ilmAI Study",15,accent,true);flex(top,logo);
         if(profile!=null){TextView account=button(str(profile,"full_name","A").substring(0,1).toUpperCase(Locale.ROOT),()->push(this::account),false);
             account.setContentDescription("Your account");top.addView(account,dp(46),dp(46));}
-        add(header,top,4);add(header,text(title,26,ink,true),0);if(!subtitle.isEmpty())add(header,text(subtitle,14,muted,false),2);add(base,header,0);
-        scroll=new ScrollView(this);body=col();pad(body,20,10);scroll.addView(body);
+        add(header,top,12);add(header,text(title,28,ink,true),0);if(!subtitle.isEmpty())add(header,text(subtitle,14,muted,false),2);add(base,header,0);
+        scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);body=col();pad(body,20,10);scroll.addView(body);
         base.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         if(profile!=null){
-            LinearLayout nav=rowLayout();nav.setBackgroundColor(panel);pad(nav,6,6);
-            String[] tabs={"Home","Study","Tutor","Explore"};
-            Runnable[] pages={this::home,()->practice.books(false),tools::chat,tools::explore};
+            View divider=new View(this);divider.setBackgroundColor(line);base.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+            LinearLayout nav=rowLayout();nav.setBackgroundColor(panel);pad(nav,8,7);
+            String[] tabs={"Home","Study",teacher()?"AI tools":parent()?"Family":"Tutor","Explore"};
+            Runnable[] pages={this::home,()->practice.books(teacher()),this::roleTool,tools::explore};
             for(int i=0;i<tabs.length;i++){
                 final int index=i;String dest=tabs[i];boolean selected=tab.equals(dest);
-                TextView b=text(dest,14,selected?accent:muted,selected);b.setMinHeight(dp(49));b.setGravity(Gravity.CENTER);
-                if(selected)b.setBackground(shape(soft,0,14));
-                b.setOnClickListener(v->root(dest,pages[index]));b.setFocusable(true);flex(nav,b);
+                LinearLayout item=col();item.setGravity(Gravity.CENTER);item.setMinimumHeight(dp(54));pad(item,3,4);
+                if(selected)item.setBackground(touchShape(soft,0,14));else item.setBackground(touchShape(panel,0,14));
+                TextView label=text(dest,13,selected?accent:muted,selected);label.setGravity(Gravity.CENTER);item.addView(label);
+                if(selected){View indicator=new View(this);indicator.setBackground(shape(accent,0,3));LinearLayout.LayoutParams indicatorParams=new LinearLayout.LayoutParams(dp(20),dp(3));indicatorParams.topMargin=dp(5);item.addView(indicator,indicatorParams);}
+                item.setContentDescription(dest+(selected?", selected":""));item.setOnClickListener(v->root(dest,pages[index]));item.setFocusable(true);flex(nav,item);
             }add(base,nav,0);
         }
     }
@@ -181,8 +199,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         picked=result;startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime),73);
     }
     @Override protected void onActivityResult(int rc,int result,Intent data){
-        super.onActivityResult(rc,result,data);Consumer<Uri> cb=picked;picked=null;
-        if(result==RESULT_OK&&data!=null&&data.getData()!=null&&cb!=null&&rc==73)cb.accept(data.getData());
+        super.onActivityResult(rc,result,data);if(rc!=73)return;Consumer<Uri> cb=picked;picked=null;
+        if(result==RESULT_OK&&data!=null&&data.getData()!=null&&cb!=null)cb.accept(data.getData());
     }
 
     void login(){
@@ -199,12 +217,14 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
     void offline(){
         page("Explore offline","Available on this device without signing in");
+        section("Interactive projects");
         card("Space Exploration","Travel through the solar system",()->push(()->school.project("space-exploration")));
         card("Plants","Explore plant life from cells to ecosystems",()->push(()->school.project("plants")));
+        section("Study tools");
         card("Quick maths","Practise ten multiplication questions",()->push(()->school.round(1,0)));
         card("Open a PDF","Read a document from this device",()->push(vault::publicFiles));
-        card("Write a paper","Start a blank paper and save separate PDFs for students and teachers",()->
-            practice.openPaper(obj("title","Class assessment","timeAllowed",45)));
+        card("Write a paper",practice.hasManualDraft()?"Continue the saved draft and export separate PDFs":"Create a paper and separate answer key",practice::manualPaper);
+        card("Age Counter","Calculate age without sharing your date of birth",()->push(tools::ageCounter));
     }
     void signup(){
         page("Create an account","Join as an independent learner, teacher or parent");
@@ -220,15 +240,21 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
     void recover(){
         page("Reset password","Only request a reset for your own account.");
-        EditText mail=field("Email","",1);
-        btn("Send recovery email",()->{String e=val(mail);if(e.isEmpty())return;
-            task(()->{api.recover(e);return true;},ok->{
-                note("Follow the link in the recovery email. If the email includes a code you can enter it here.");
-                EditText code=field("Recovery code","",1),p=password("New password");
-                btn("Update password",()->{String pw=p.getText().toString(),otp=val(code);
-                    if(otp.isEmpty()||pw.length()<8){toast("Enter the code and at least 8 password characters.");return;}
-                    task(()->{api.reset(e,otp,pw);return true;},v->loadProfile());});
-            });});
+        EditText mail=field("Email","",1);mail.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        btn("Send recovery email",()->{String e=val(mail);
+            if(!android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches()){toast("Enter a valid email address.");return;}
+            task(()->{api.recover(e);return true;},ok->push(()->recoveryCode(e)));
+        });
+    }
+    void recoveryCode(String email){
+        page("Check your email","Follow the recovery link or enter the recovery code if provided.");
+        link("Open Study password recovery",()->external("/reset-password"));
+        EditText code=field("Recovery code","",1),p=password("New password");
+        btn("Update password",()->{String pw=p.getText().toString(),otp=val(code);
+            if(otp.isEmpty()||pw.length()<8){toast("Enter the code and at least 8 password characters.");return;}
+            task(()->{api.reset(email,otp,pw);return true;},v->loadProfile());
+        });
+        link("Use another email",this::back);
     }
     void callback(Uri uri){
         page("Signing in","Waiting for Google");
@@ -254,7 +280,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     void refreshBalance(){
         if(balancePending||profile==null||balance==null||!active)return;
         int tag=epoch;String uid=owner;balancePending=true;
-        work.execute(()->{
+        walletWork.execute(()->{
             String label;
             try{
                 JSONObject b=api.wallet(false);
@@ -262,10 +288,20 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 else label=b.optBoolean("frozen")?"Frozen":String.format(Locale.US,"%,d",b.getLong("available"));
             }catch(Exception e){label="Offline";}
             final String display=label;
-            ui.post(()->{if(valid(tag)&&balance!=null&&uid.equals(owner)){balancePending=false;balanceText=display;balance.setText(display);}});
+            ui.post(()->{balancePending=false;if(valid(tag)&&balance!=null&&uid.equals(owner)){balanceText=display;balance.setText(display);}});
         });
     }
-    boolean teacher(){return "teacher".equals(profile.optString("role"))||"admin".equals(profile.optString("role"));}
+    boolean teacher(){return profile!=null&&("teacher".equals(profile.optString("role"))||"admin".equals(profile.optString("role")));}
+    boolean parent(){return profile!=null&&"parent".equals(profile.optString("role"));}
+    boolean university(){return profile!=null&&"university".equals(profile.optString("education_level"));}
+    void roleTool(){
+        if(teacher()){tools.prompt("teacher","Teacher assistant","Class and instructions","input");return;}
+        if(parent()){school.family();return;}
+        if(university()){school.university();return;}
+        if(profile!=null&&(!profile.optBoolean("is_profile_complete")||!profile.optBoolean("ai_onboarding_complete"))){editProfile();return;}
+        if(profile!=null&&!profile.isNull("sponsored_institution_name")){school.institution();return;}
+        tools.chat();
+    }
     String own(){return "user_id=eq."+enc(owner);}
     String read(String key){return api.store.get(Rules.fileName(owner,key));}
     void save(String key,String data){try{api.store.put(Rules.fileName(owner,key),data);}catch(Exception e){error(e);}}
@@ -283,9 +319,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         if("parent".equals(profile.optString("role")))card("Family","Linked students, messages and goals",()->push(school::family));
         if("university".equals(profile.optString("education_level")))card("University tools","Research, writing and projects",()->push(school::university));
         section("Start a session");
-        pair("Smart Syllabus",()->push(()->practice.books(false)),"Scan & solve",()->push(tools::scan));
-        pair("AI Tutor",()->push(tools::chat),"My library",()->push(()->vault.library(0,"")));
+        pair(teacher()?"Paper Studio":"Smart Syllabus",()->push(()->practice.books(teacher())),"Scan & solve",()->push(tools::scan));
+        pair(teacher()?"Teacher AI":parent()?"Family":university()?"University":"AI Tutor",()->push(this::roleTool),"My library",()->push(()->vault.library(0,"")));
         section("Your workspace");
+        card("Paper drafts",practice.hasManualDraft()?"Continue your local paper":"Write a paper without generating questions",practice::manualPaper);
         card("Planner","Today’s tasks and weekly routine",()->push(tools::planner));
         card("Revision","Flashcards, notes and saved questions",()->push(tools::revision));
         card("Progress","Recent learning activity and results",()->push(tools::progress));
