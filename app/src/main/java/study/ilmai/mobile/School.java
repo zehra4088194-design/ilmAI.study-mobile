@@ -101,6 +101,83 @@ final class School {
         a.btn("Set goal",()->{JSONObject payload=obj("title",val(title),"studentId",student,"targetValue",Rules.count(val(number),10000),"unit",val(unit));
             a.task(()->api.post("family-goal",payload),ok->a.back());});
     }
+    void studentApplications(){
+        a.page("Student applications","Send a request to your school or college");
+        a.btn("Write an application",()->a.push(this::newStudentApplication));
+        a.link("Refresh applications",this::studentApplications);
+        a.task(()->api.get("student-applications"),data->{
+            JSONArray institutions=array(data,"institutions"),applications=array(data,"applications");
+            if(institutions.length()==0)a.note("No active school or college connection was found. Join your institution first.");
+            if(applications.length()==0)a.note("Your submitted applications will appear here.");
+            for(int i=0;i<applications.length();i++){
+                JSONObject item=row(applications,i);
+                String sub=str(item,"status","Submitted").replace('_',' ')+"   ·   "+str(item,"application_type","general").replace('_',' ')+"\n"+str(item,"created_at","").split("T")[0];
+                a.card(str(item,"subject","Application"),sub,()->a.push(()->showStudentApplication(item)));
+            }
+        });
+    }
+    void showStudentApplication(JSONObject item){
+        a.page(str(item,"subject","Application"),str(item,"status","Submitted").replace('_',' '));
+        String dates=str(item,"starts_on","");
+        if(!dates.isEmpty())dates+="   to   "+str(item,"ends_on",dates);
+        if(!dates.isEmpty())a.note("Dates   "+dates);
+        a.note(str(item,"body",""));
+        String response=str(item,"response_note","");
+        if(!response.isEmpty())a.card("Institution response",response,null);
+    }
+    void newStudentApplication(){
+        a.page("New application","Send it to your class incharge or principal");
+        a.task(()->api.get("student-applications"),data->{
+            JSONArray institutions=array(data,"institutions");
+            if(institutions.length()==0){a.note("An active school or college connection is required before you can submit an application.");return;}
+            String[] labels=new String[institutions.length()];
+            for(int i=0;i<institutions.length();i++){
+                JSONObject school=row(institutions,i);
+                labels[i]=str(school,"name","Institution")+" — "+str(school,"className","")+" "+str(school,"sectionName","");
+            }
+            Spinner institution=a.select("Institution",labels,labels[0]);
+            String[] types={"Sick leave","Leave application","Fee or payment request","Document request","General application"};
+            String[] typeIds={"sick_leave","leave","fee_request","document_request","general"};
+            Spinner applicationType=a.select("Application type",types,types[0]);
+            Spinner recipient=a.select("Send to",new String[]{"Class incharge","Principal"},"Class incharge");
+            institution.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+                public void onNothingSelected(android.widget.AdapterView<?> parent){}
+                public void onItemSelected(android.widget.AdapterView<?> parent,android.view.View view,int position,long id){
+                    JSONObject current=row(institutions,position);ArrayList<String> available=new ArrayList<>();
+                    if(!str(current,"classInchargeId","").isEmpty())available.add("Class incharge");
+                    if(!str(current,"principalId","").isEmpty())available.add("Principal");
+                    if(available.isEmpty())available.add("No recipient available");
+                    ArrayAdapter<String> adapter=new ArrayAdapter<>(a,android.R.layout.simple_spinner_item,available);
+                    adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);recipient.setAdapter(adapter);
+                }
+            });
+            EditText subject=a.field("Subject","",1),starts=a.field("From date (optional)","YYYY-MM-DD",1),ends=a.field("To date (optional)","YYYY-MM-DD",1);
+            EditText body=a.field("Application text","",8);
+            a.note("Review your application before sending. The recipient and linked guardian may be notified.");
+            a.btn("Submit application",()->{
+                JSONObject selected=row(institutions,institution.getSelectedItemPosition());
+                String recipientLabel=String.valueOf(recipient.getSelectedItem());
+                String recipientType="Principal".equals(recipientLabel)?"principal":"class_incharge";
+                String recipientId=str(selected,"Principal".equals(recipientLabel)?"principalId":"classInchargeId","");
+                String title=val(subject),text=val(body);
+                String start=val(starts),end=val(ends);
+                if(start.equals("YYYY-MM-DD"))start="";if(end.equals("YYYY-MM-DD"))end="";
+                if(recipientId.isEmpty()){a.toast("This institution has no selected recipient. Choose another school or college.");return;}
+                if(title.isEmpty()||text.isEmpty()){a.toast("Enter a subject and application text.");return;}
+                try{
+                    java.time.LocalDate from=start.isEmpty()?null:java.time.LocalDate.parse(start);
+                    java.time.LocalDate to=end.isEmpty()?null:java.time.LocalDate.parse(end);
+                    if(from!=null&&to!=null&&to.isBefore(from)){a.toast("The end date must be on or after the start date.");return;}
+                }catch(java.time.format.DateTimeParseException invalid){a.toast("Enter dates in YYYY-MM-DD format.");return;}
+                JSONObject payload=obj("institutionType",str(selected,"type","school"),"institutionId",selected.optString("id"),
+                    "enrollmentId",selected.optString("enrollmentId"),"recipientType",recipientType,
+                    "applicationType",typeIds[Math.max(0,Math.min(applicationType.getSelectedItemPosition(),typeIds.length-1))],
+                    "subject",title,"body",text,"startsOn",start,"endsOn",end);
+                a.confirm("Submit this application?","It will be sent to the selected institution.","Submit",()->
+                    a.task(()->api.post("student-applications",payload),response->{a.toast("Application submitted");a.back();}));
+            });
+        });
+    }
     void institution(){
         a.page("School and college","Workspaces linked to this account");
         go("Test Paper Studio",()->a.practice.books(true));

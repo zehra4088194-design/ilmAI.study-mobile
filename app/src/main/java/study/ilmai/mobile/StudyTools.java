@@ -20,6 +20,7 @@ final class StudyTools {
         a.section("Learn and prepare");
         go("Test Paper Studio","Teachers • create, edit and print",()->a.practice.books(true));
         go("Practice and full tests","MCQ, written questions and numericals",()->a.practice.books(false));
+        go("Ask a Teacher","Post an academic question and read replies",this::doubts);
         go("Library","Books, reading material and PDFs",()->a.vault.library(0,""));
         go("Past papers","Verified exams by year",()->a.vault.past(0));
         go("Textbooks and lectures","Subjects, chapters and videos",a.vault::subjects);
@@ -33,6 +34,7 @@ final class StudyTools {
         go("Study buddies","Invitations and student messages",a.school::chats);
         go("Family","Link a student account and track goals",a.school::family);
         if(a.teacher()||"student".equals(a.profile.optString("role")))go("My classes","Assignments, marks and attendance",new Classroom(a)::home);
+        if("student".equals(a.profile.optString("role")))go("Student applications","Write to your school or college",a.school::studentApplications);
         go("School and college","Memberships, homework, staff and classes",a.school::institution);
         go("University","Academic tools and research",a.school::university);
         go("Games and competitions","Practice, rankings and challenges",a.school::games);
@@ -156,6 +158,44 @@ final class StudyTools {
                 return api.scan(bytes.toByteArray(),k,l).getJSONObject("data");
             },data->a.push(()->output("Solution",data.optString("ai_explanation")+"\n\nExtracted text\n"+data.optString("ocr_text")))));
         }));
+    }
+    void doubts(){
+        a.page("Ask a Teacher","Academic questions from the Study community");
+        a.btn("Ask a question",()->a.push(this::askDoubt));
+        a.link("Refresh questions",this::doubts);
+        a.task(()->api.get("doubts"),response->{
+            JSONArray questions=array(response,"data");
+            if(questions.length()==0)a.note("No questions yet. Be the first to ask.");
+            for(int i=0;i<questions.length();i++){
+                JSONObject question=row(questions,i),profile=question.optJSONObject("profiles");
+                JSONArray replies=array(question,"doubt_replies");
+                String status=question.optBoolean("is_resolved")?"Resolved":"Waiting for a reply";
+                a.card(question.optString("title"),str(profile,"full_name","Student")+"   ·   "+status+"   ·   "+replies.length()+" replies",
+                    ()->a.push(()->openDoubt(question)));
+            }
+        });
+    }
+    void askDoubt(){
+        a.page("Ask a Teacher","Keep personal details out of your question.");
+        EditText title=a.field("Question title","",1),body=a.field("Describe your question","",7);
+        a.btn("Post question",()->{
+            String t=val(title),b=val(body);
+            if(t.isEmpty()||b.isEmpty()||t.length()>160||b.length()>4000){a.toast("Add a title and question (up to 4,000 characters).");return;}
+            a.confirm("Post this question?","The Study community can see it. Do not include private information.","Post",()->
+                a.task(()->api.post("doubts",obj("title",t,"body",b)),result->{a.toast("Question posted");a.back();}));
+        });
+    }
+    void openDoubt(JSONObject question){
+        JSONObject profile=question.optJSONObject("profiles");
+        a.page(question.optString("title"),str(profile,"full_name","Student")+"   ·   "+(question.optBoolean("is_resolved")?"Resolved":"Open"));
+        a.note(str(question,"body",""));
+        JSONArray replies=array(question,"doubt_replies");
+        if(replies.length()==0)a.note("No replies yet. Check back later.");
+        for(int i=0;i<replies.length();i++){
+            JSONObject reply=row(replies,i),author=reply.optJSONObject("profiles");
+            a.card(str(author,"full_name","Teacher"),str(reply,"body",""),null);
+        }
+        a.link("Refresh replies",()->a.replace(()->doubts()));
     }
     void revision(){
         a.page("Revision","Revisit your material");
