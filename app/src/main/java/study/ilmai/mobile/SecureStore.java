@@ -37,5 +37,6 @@ final class SecureStore {
             c.updateAAD(name.getBytes(StandardCharsets.UTF_8)); return new String(c.doFinal(Base64.decode(parts[1],Base64.NO_WRAP)),StandardCharsets.UTF_8);
         } catch(Exception e) { remove(name); return null; }
     }
+    void wipe(String owner){SharedPreferences.Editor e=prefs.edit();for(String k:prefs.getAll().keySet())if(k.startsWith(owner+"."))e.remove(k);e.apply();}
     synchronized void remove(String name) { prefs.edit().remove(name).commit(); }
 }

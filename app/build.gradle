@@ -1,13 +1,27 @@
 plugins { id 'com.android.application' }
+// Package both read-only lessons from this repository, with no runtime download.
+def lessonSources = [rootProject.file('lessons/plants.zip'), rootProject.file('lessons/plants-runtime.zip'), rootProject.file('lessons/space-exploration.zip')]
+def lessonDir = layout.buildDirectory.dir('generated/studyLessons')
+def studyLessons = tasks.register('prepareStudyLessons', Sync) {
+    from(lessonSources.collect { project.zipTree(it) })
+    into lessonDir
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+}
+
 android {
+    sourceSets.main.assets.srcDir lessonDir
     namespace 'study.ilmai.mobile'
     compileSdk 36
     defaultConfig {
         applicationId 'study.ilmai.mobile'
         minSdk 26
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         targetSdk 36
-        versionCode 2
-        versionName '0.2.0-alpha'
+        versionCode Integer.parseInt(providers.gradleProperty('studyVersionCode').orElse('3').get())
+        def testKey = System.getenv("STUDY_RC_TEST_KEY") ?: ""
+        if (!testKey.matches("test_[A-Za-z0-9_]+")) testKey = ""
+        buildConfigField 'String', 'RC_TEST_KEY', '"' + testKey + '"'
+        versionName '0.3.0'
         buildConfigField 'String', 'SUPABASE_URL', '"https://bvbipddsowwivuynuuuu.supabase.co"'
         buildConfigField 'String', 'SUPABASE_KEY', '"sb_publishable_G9iGDu8ANBo5IIvRnbCXKA_L8HX6AeN"'
         buildConfigField 'String', 'STUDY_URL', '"https://ilmai.study"'
@@ -16,6 +30,39 @@ android {
         buildConfigField 'String', 'ADMOB_BANNER_ID', '"ca-app-pub-7129832902167595/2339424421"'
         buildConfigField 'String', 'ADMOB_REWARDED_ID', '"ca-app-pub-7129832902167595/4589862449"'
     }
+    buildTypes {
+        debug {
+            buildConfigField 'boolean', 'TEST_ADS', providers.gradleProperty('studyTestAds').orElse('false').get() == 'true' ? 'true' : 'false'
+            buildConfigField 'boolean', 'TEST_STORE', providers.gradleProperty('studyTestStore').orElse('false').get() == 'true' ? 'true' : 'false'
+        }
+        release {
+            buildConfigField 'String', 'RC_TEST_KEY', '""'
+            buildConfigField 'boolean', 'TEST_ADS', 'false'
+            buildConfigField 'boolean', 'TEST_STORE', 'false'
+            def path = System.getenv("STUDY_KEYSTORE")
+            if (path) {
+                signingConfig signingConfigs.create('studyUpload') {
+                    storeFile file(path)
+                    storePassword System.getenv("STUDY_STORE_PASSWORD")
+                    keyAlias System.getenv("STUDY_ALIAS")
+                    keyPassword System.getenv("STUDY_KEY_PASSWORD")
+                }
+            }
+        }
+    }
     buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
+
+dependencies {
+    implementation 'androidx.activity:activity:1.10.1'
+    implementation 'com.google.android.gms:play-services-ads:25.5.0'
+    implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
+    implementation 'com.revenuecat.purchases:purchases:10.15.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:core:1.6.1'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+tasks.named('preBuild').configure { dependsOn(studyLessons) }

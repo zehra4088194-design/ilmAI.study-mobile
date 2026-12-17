@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: NextRequest) {
   try {
     const ctx = await authenticateMobile(request);
-    if (!ctx) return mobileJson({ error: 'Login required' }, 401);
+    if (!ctx || ctx.user.is_anonymous || request.headers.has("cookie")) return mobileJson({ error: 'Login required' }, 401);
     const { data: profile, error } = await ctx.client.from('profiles')
       .select('role,is_profile_complete,ai_onboarding_complete,education_level,sponsored_institution_name,board,grade_level')
       .eq('id', ctx.user.id).single();
@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
     if (error || profile?.role !== 'student' || !profile.is_profile_complete ||
         !profile.ai_onboarding_complete || !profile.board || !profile.grade_level ||
         profile.education_level === 'university' || profile.sponsored_institution_name || membership.institutionType) {
-      return mobileJson({ error: 'Complete your profile and onboarding on the Study website. This alpha supports independent school/college students only.' }, 403);
+      return mobileJson({ error: 'AI Tutor requires a completed independent school or college student profile. Other accounts can use their role-specific Study tools.' }, 403);
     }
     const raw = await request.text();
     if (raw.length > 64000) return mobileJson({ error: 'Request too large' }, 413);

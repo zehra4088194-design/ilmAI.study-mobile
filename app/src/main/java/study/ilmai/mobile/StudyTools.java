@@ -1,0 +1,277 @@
+package study.ilmai.mobile;
+
+import android.graphics.*;
+import android.widget.*;
+import android.util.Base64;
+import java.io.*;
+import java.util.*;
+import java.time.Instant;
+import org.json.*;
+import static study.ilmai.mobile.StudyApi.*;
+import static study.ilmai.mobile.MainActivity.*;
+
+final class StudyTools {
+    final MainActivity a;final StudyApi api;
+    StudyTools(MainActivity a){this.a=a;api=a.api;}
+    void go(String title,String sub,Runnable target){a.card(title,sub,()->a.push(target));}
+    void explore(){
+        a.page("Explore","Learning tools and your community");
+        a.pair("My account",()->a.push(a::account),"Downloads",()->a.push(a.vault::offline));
+        a.section("Learn and prepare");
+        go("Test Paper Studio","Teachers • create, edit and print",()->a.practice.books(true));
+        go("Practice and full tests","MCQ, written questions and numericals",()->a.practice.books(false));
+        go("Library","Books, reading material and PDFs",()->a.vault.library(0,""));
+        go("Past papers","Verified exams by year",()->a.vault.past(0));
+        go("Textbooks and lectures","Subjects, chapters and videos",a.vault::subjects);
+        go("Scan and solve","Choose a photo of a question",this::scan);
+        go("Writing and creation","Essays, humanizer, images and summaries",this::ai);
+        go("Revision cards","Notes, bookmarks and flashcards",this::revision);
+        go("Study planner","Daily checklist and AI routine",this::planner);
+        go("Projects","Space Exploration, Plants and project builder",a.school::projects);
+        go("Progress","Study time, marks and achievements",this::progress);
+        a.section("Connect");
+        go("Study buddies","Invitations and student messages",a.school::chats);
+        go("Family","Link a student account and track goals",a.school::family);
+        if(a.teacher()||"student".equals(a.profile.optString("role")))go("My classes","Assignments, marks and attendance",new Classroom(a)::home);
+        go("School and college","Memberships, homework, staff and classes",a.school::institution);
+        go("University","Academic tools and research",a.school::university);
+        go("Games and competitions","Practice, rankings and challenges",a.school::games);
+        go("Kids and Quran","Reading and daily practice",a.school::kids);
+        go("Notifications","Your Study inbox",a.school::notifications);
+        a.link("More on Study web",()->a.external("/dashboard"));
+    }
+    void chat(){
+        a.page("AI Tutor","Uses your existing Study allowance");
+        JSONArray h=a.saved("tutor");
+        if(h.length()>0)a.link("Clear this conversation",()->a.confirm("Clear local chat?","This removes the messages saved on this device.","Clear",()->{a.save("tutor","[]");chat();}));
+        else a.note("Ask about a concept or work through a question step by step.");
+        for(int i=0;i<h.length();i++){
+            JSONObject m=row(h,i);String answer=m.optString("content");
+            a.card("user".equals(m.optString("role"))?"You":"ilmAI",answer,null);
+        }
+        if(h.length()>0)a.link("Save last reply as a note",()->a.push(()->editNote(null,"AI Tutor",row(h,h.length()-1).optString("content"))));
+        EditText box=a.field("Your question","",3);
+        a.btn("Send question",()->{
+            String question=val(box);if(question.isEmpty()||question.length()>4000){a.toast("Enter up to 4,000 characters.");return;}
+            JSONArray history=new JSONArray();int length=0,start=h.length();
+            while(start>=2&&start>h.length()-12){
+                int next=row(h,start-1).optString("content").length()+row(h,start-2).optString("content").length();
+                if(next>12000||length+next>38000)break;length+=next;start-=2;
+            }
+            for(int i=start;i<h.length();i++)history.put(h.opt(i));
+            int epoch=a.epoch;TextView reply=a.note("Thinking…");String uid=a.owner;
+            a.task(()->{
+                String result=api.chat(question,history,partial->a.ui.post(()->{if(a.valid(epoch))reply.setText(partial);}));
+                if(result.trim().isEmpty())throw new IOException("Empty response. Try a shorter question.");
+                h.put(obj("role","user","content",question)).put(obj("role","assistant","content",result));
+                while(h.length()>60){h.remove(0);h.remove(0);}
+                api.store.put(Rules.fileName(uid,"tutor"),h.toString());return true;
+            },ok->chat(),e->{reply.setText("Reply interrupted. Check your balance before retrying.");a.error(e);});
+        });
+        if(h.length()>0)a.scroll.post(()->a.scroll.fullScroll(android.view.View.FOCUS_DOWN));
+    }
+    void ai(){
+        a.page("Creative tools","Choose a tool");
+        go("Essay writer","Start with a topic",()->prompt("essay","Essay writer","Topic","topic"));
+        go("Humanizer","Improve your wording",()->prompt("rewrite","Humanizer","Text to revise","text"));
+        go("Summarize","Turn a passage into notes",()->prompt("summary","Study summary","Text (50+ characters)","text"));
+        go("Generate image","Create a diagram or illustration",()->prompt("image","Image generator","Describe the image","prompt"));
+        go("AI flashcards","Create a deck for later review",()->prompt("cards","Generate cards","Subject or topic","topic"));
+    }
+    void prompt(String tool,String title,String hint,String key){
+        a.page(title,"Uses your current allowance. Review AI answers for accuracy.");
+        EditText input=a.field(hint,"",5);
+        EditText words=tool.equals("essay")?a.number("Target word count",300):null;
+        Spinner lang=Arrays.asList("essay","rewrite","university").contains(tool)?a.select("Language",new String[]{"English","Urdu","Roman Urdu"},"English"):null;
+        Spinner job=tool.equals("teacher")?a.select("Purpose",new String[]{"assignment","worksheet","weak_topics","report_comment"},"assignment"):null;
+        Spinner uni=tool.equals("university")?a.select("Tool",new String[]{"essay","assignment","research","presentation"},"essay"):null;
+        a.btn("Generate",()->{
+            if(val(input).isEmpty()){a.toast("Enter your material first.");return;}
+            JSONObject payload=obj(key,val(input),"language",lang==null?null:choose(lang),"operation",job==null?null:choose(job),
+                "tool",uni==null?null:choose(uni),"wordCount",words==null?null:Rules.count(val(words),3000),"essayType","expository");
+            a.task(()->api.post(tool,payload),r->{
+                if(tool.equals("cards")){a.replace(this::decks);return;}
+                if(tool.equals("image")){String image=r.getJSONObject("data").getString("image");a.push(()->image(image));return;}
+                String content=describe(r.has("data")?r.opt("data"):r.opt("result"),0).trim();
+                a.push(()->output(title,content));
+            });
+        });
+    }
+    static String describe(Object o,int depth){
+        if(o==null||o==JSONObject.NULL||depth>7)return "";
+        StringBuilder text=new StringBuilder();
+        if(o instanceof JSONArray){JSONArray ar=(JSONArray)o;for(int i=0;i<ar.length();i++)text.append(describe(ar.opt(i),depth+1)).append("\n");}
+        else if(o instanceof JSONObject){
+            JSONObject j=(JSONObject)o;Iterator<String> fields=j.keys();
+            while(fields.hasNext()){
+                String key=fields.next();
+                if(Arrays.asList("id","provider","routeReason","saved","image_path","user_id","profile_id","ocr_provider","created_by").contains(key)||key.endsWith("_id"))continue;
+                String item=describe(j.opt(key),depth+1).trim();if(item.isEmpty())continue;
+                String label=key.replace('_',' ').replaceAll("([a-z])([A-Z])","$1 $2");
+                if(!Arrays.asList("result","data","content","text").contains(key))text.append(label.toUpperCase(Locale.ROOT)).append("\n");
+                text.append(item).append("\n\n");
+            }
+        }else text.append(o);
+        return text.toString();
+    }
+    void output(String title,String text){
+        a.page(title,"Result");
+        a.note(text.isEmpty()?"No text returned.":text);
+        a.btn("Edit as a note",()->a.push(()->editNote(null,title,text)));
+        a.link("Bookmark",()->bookmark(text));
+    }
+    void image(String raw){
+        a.page("Generated image","Review before sharing.");
+        if(raw.startsWith("https://")){a.btn("Open image",()->a.external(raw));return;}
+        a.task(()->{
+            byte[] bytes=Base64.decode(raw.substring(raw.indexOf(',')+1),Base64.DEFAULT);
+            BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,o);
+            if(o.outWidth<=0||o.outHeight<=0||(long)o.outWidth*o.outHeight>16000000)throw new IOException("Unsupported image.");
+            return BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+        },bmp->{if(bmp==null)throw new IOException("Unable to decode image.");
+            ImageView v=new ImageView(a);v.setImageBitmap(bmp);v.setAdjustViewBounds(true);a.put(v);
+            a.btn("Save image",()->a.createFile("image/png","Study.png",uri->a.task(()->{
+                try(OutputStream out=a.getContentResolver().openOutputStream(uri)){if(out==null||!bmp.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("Could not save image.");}
+                return true;
+            },ok->a.toast("Saved"))));
+        });
+    }
+    void scan(){
+        a.page("Scan and solve","Send a question image to Study OCR and AI");
+        Spinner kind=a.select("Material",new String[]{"textbook_page","handwritten","math","chemistry","biology","diagram"},"textbook_page");
+        Spinner lang=a.select("Answer language",new String[]{"en","ur"},"en");
+        a.note("Choose a clear page without personal details. Only the selected photo will be sent. Your Study allowance applies.");
+        a.btn("Choose question image",()->a.pick("image/*",uri->{
+            String k=choose(kind),l=choose(lang);
+            a.confirm("Send selected photo?","Study will process the image and generate an explanation.","Scan",()->a.task(()->{
+                BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
+                try(InputStream s=a.getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(s,null,o);}
+                if(o.outWidth<=0)throw new IOException("Select a valid image.");
+                o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>2400)o.inSampleSize*=2;
+                o.inJustDecodeBounds=false;Bitmap image;
+                try(InputStream s=a.getContentResolver().openInputStream(uri)){image=BitmapFactory.decodeStream(s,null,o);}
+                if(image==null)throw new IOException("Cannot open image.");
+                ByteArrayOutputStream bytes=new ByteArrayOutputStream();image.compress(Bitmap.CompressFormat.JPEG,88,bytes);image.recycle();
+                if(bytes.size()>7500000)throw new IOException("Image too large.");
+                return api.scan(bytes.toByteArray(),k,l).getJSONObject("data");
+            },data->a.push(()->output("Solution",data.optString("ai_explanation")+"\n\nExtracted text\n"+data.optString("ocr_text")))));
+        }));
+    }
+    void revision(){
+        a.page("Revision","Revisit your material");
+        go("My notes","Write and edit private notes",this::notes);
+        go("Flashcards","Build decks and review answers",this::decks);
+        go("Bookmarks","Saved for revision on this device",this::bookmarks);
+        go("Test results","Review recent scores",a.practice::results);
+        go("Adaptive practice","Start with your weakest recent test selections",a.practice::adaptive);
+    }
+    void bookmark(String text){
+        JSONArray b=a.saved("stars");for(int i=0;i<b.length();i++)if(b.optString(i).equals(text)){a.toast("Already bookmarked");return;}
+        b.put(text);a.save("stars",b.toString());a.toast("Saved for revision");
+    }
+    void bookmarks(){
+        a.page("Bookmarks","Private to this account and device");
+        JSONArray entries=a.saved("stars");
+        for(int i=entries.length()-1;i>=0;i--){int index=i;String v=entries.optString(i);a.note(v);
+            a.pair("Edit note",()->a.push(()->editNote(null,"Revision",v)),"Remove",()->{entries.remove(index);a.save("stars",entries.toString());bookmarks();});}
+        if(entries.length()==0)a.note("Bookmark an answer or a topic to save it here.");
+        a.btn("Open practice",()->a.push(()->a.practice.books(false)));
+    }
+    void notes(){notes(0);}
+    void notes(int start){
+        a.page("My notes","Private notes in your Study account");
+        a.btn("New note",()->a.push(()->editNote(null,"","")));
+        a.task(()->api.rows("notes",a.own()+"&select=id,title,content,updated_at&order=updated_at.desc&limit=41&offset="+start),arr->{
+            if(arr.length()==0)a.note("No notes yet.");
+            for(int i=0;i<Math.min(40,arr.length());i++){JSONObject j=row(arr,i);String body=j.optString("content");
+                a.card(j.optString("title"),body.substring(0,Math.min(body.length(),110)),()->a.push(()->editNote(j.optString("id"),j.optString("title"),body)));}
+            if(arr.length()>40)a.link("More notes",()->a.push(()->notes(start+40)));
+        });
+    }
+    void editNote(String id,String title,String body){
+        a.page(id==null?"Create note":"Edit note","Saved to your Study account");
+        EditText name=a.field("Title",title,1),content=a.field("Notes",body,8);
+        String scope=id==null?null:a.own()+"&id=eq."+enc(id);
+        a.btn("Save note",()->{
+            if(val(name).isEmpty()||val(content).isEmpty()){a.toast("Title and notes are required.");return;}
+            JSONObject j=obj("title",val(name),"content",val(content),"user_id",a.owner,"updated_at",Instant.now().toString());
+            a.task(()->api.write("notes",scope,j),ok->{a.toast("Note saved");a.back();});
+        });
+        if(id!=null)a.link("Delete note",()->a.confirm("Delete this note?","This also removes it from your Study account.","Delete",()->a.task(()->api.write("notes",scope,null),ok->a.back())));
+    }
+    void decks(){
+        a.page("Flashcards","Recall first, then check the answer");
+        a.pair("Create deck",()->a.push(this::newDeck),"AI deck",()->a.push(()->prompt("cards","Create deck","Topic","topic")));
+        a.task(()->api.rows("flashcard_decks",a.own()+"&select=id,name,description&order=updated_at.desc&limit=100"),decks->{
+            if(decks.length()==0)a.note("Create your first deck.");
+            for(int i=0;i<decks.length();i++){JSONObject d=row(decks,i);a.card(d.optString("name"),str(d,"description","Review and add cards"),()->a.push(()->deck(d)));}
+        });
+    }
+    void newDeck(){
+        a.page("New deck","");EditText n=a.field("Deck name","",1);
+        a.btn("Create",()->{if(val(n).isEmpty())return;JSONObject r=obj("user_id",a.owner,"name",val(n),"is_public",false,"total_cards",0);
+            a.task(()->api.write("flashcard_decks",null,r),d->a.replace(()->deck(d)));});
+    }
+    void deck(JSONObject d){
+        a.page(d.optString("name"),"Soonest review first");
+        a.btn("Add a card",()->a.push(()->cardEditor(d,null)));
+        a.task(()->api.rows("flashcards",a.own()+"&select=id,front,back,interval,repetitions,next_review_at&deck_id=eq."+enc(d.optString("id"))+"&order=next_review_at&limit=200"),rows->{
+            if(rows.length()>0)a.link("Review "+rows.length()+" cards",()->a.push(()->review(rows,0)));
+            for(int i=0;i<rows.length();i++){JSONObject j=row(rows,i);a.card(j.optString("front"),"Edit card",()->a.push(()->cardEditor(d,j)));}
+        });
+    }
+    void cardEditor(JSONObject deck,JSONObject card){
+        a.page("Study card",deck.optString("name"));EditText front=a.field("Front",str(card,"front",""),3),back=a.field("Answer",str(card,"back",""),4);
+        a.btn("Save card",()->{
+            if(val(front).isEmpty()||val(back).isEmpty()){a.toast("Both sides are required.");return;}
+            JSONObject payload=obj("front",val(front),"back",val(back),"user_id",a.owner,"deck_id",deck.optString("id"),"next_review_at",Instant.now().toString());
+            a.task(()->api.write("flashcards",card==null?null:a.own()+"&id=eq."+enc(card.optString("id")),payload),ok->a.back());
+        });
+    }
+    void review(JSONArray rows,int i){
+        a.page("Flashcard "+(i+1)+" / "+rows.length(),"Try to remember without looking");
+        JSONObject c=row(rows,i);a.card(c.optString("front"),"",null);
+        TextView reveal=a.button("Show answer",()->{},true);a.put(reveal);
+        reveal.setOnClickListener(v->{a.body.removeView(reveal);a.note(c.optString("back"));
+            a.pair("Try tomorrow",()->rate(rows,i,false),"I knew it",()->rate(rows,i,true));});
+    }
+    void rate(JSONArray rows,int i,boolean right){
+        JSONObject c=row(rows,i);int interval=Rules.interval(c.optInt("interval"),right);
+        JSONObject payload=obj("interval",Math.max(1,interval),"repetitions",right?c.optInt("repetitions")+1:0,
+            "next_review_at",Instant.now().plusSeconds(86400L*Math.max(1,interval)).toString());
+        a.task(()->api.write("flashcards",a.own()+"&id=eq."+enc(c.optString("id")),payload),ok->{
+            if(i+1==rows.length()){a.toast("Review complete");a.back();}else a.replace(()->review(rows,i+1));});
+    }
+    void planner(){
+        a.page("Study planner","Your checklist on this device");
+        String key="plan_"+java.time.LocalDate.now();JSONArray tasks=a.saved(key);
+        EditText text=a.field("Today's task","",1);
+        a.btn("Add to today",()->{if(!val(text).isEmpty()){tasks.put(obj("task",val(text),"done",false));a.save(key,tasks.toString());planner();}});
+        for(int i=0;i<tasks.length();i++){
+            JSONObject x=row(tasks,i);CheckBox check=new CheckBox(a);check.setText(x.optString("task"));check.setTextColor(a.ink);check.setMinHeight(a.dp(48));
+            check.setChecked(x.optBoolean("done"));check.setOnCheckedChangeListener((v,on)->{try{x.put("done",on);a.save(key,tasks.toString());}catch(Exception e){a.error(e);}});a.put(check);
+        }
+        a.section("Weekly routine");
+        EditText topics=a.field("Subjects separated by commas","",2),hours=a.number("Hours per day",2);
+        a.btn("Generate AI routine",()->{
+            if(val(topics).isEmpty())return;
+            JSONObject p=obj("preferences",obj("subjects",new JSONArray(Arrays.asList(val(topics).split(","))),"hoursPerDay",Rules.count(val(hours),16)));
+            a.task(()->api.post("routine",p),r->{a.save("weekly",describe(r.opt("data"),0));planner();});
+        });
+        String routine=a.read("weekly");if(routine!=null)a.note(routine);
+    }
+    void progress(){
+        a.page("My progress","Recent activity from Study");
+        a.pair("Results",()->a.push(a.practice::results),"Achievements",()->a.push(a.school::achievements));
+        a.task(()->api.rows("study_sessions",a.own()+"&select=date,type,duration,xp_earned&order=date.desc&limit=100"),list->{
+            int xp=0;Map<String,Integer> counts=new LinkedHashMap<>();
+            for(int i=0;i<list.length();i++){JSONObject s=row(list,i);String k=s.optString("type");xp+=s.optInt("xp_earned");counts.put(k,counts.getOrDefault(k,0)+1);}
+            a.card(xp+" XP",list.length()+" most recent sessions",null);
+            for(String k:counts.keySet()){
+                a.note(k.replace('_',' ')+"   ·   "+counts.get(k)+" sessions");
+                ProgressBar bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
+                bar.setProgress(Rules.percent(counts.get(k),list.length()));a.put(bar);}
+            for(int i=0;i<Math.min(list.length(),15);i++){JSONObject s=row(list,i);a.card(s.optString("date"),s.optString("type")+"     +"+s.optInt("xp_earned")+" XP",null);}
+        });
+    }
+}

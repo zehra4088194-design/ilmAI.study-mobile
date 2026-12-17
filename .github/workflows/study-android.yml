@@ -1,0 +1,163 @@
+name: Native Study Android
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: study-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rewards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate two-reward transactions on disposable PostgreSQL
+        run: |
+          docker run -d --name rewards-check -e POSTGRES_PASSWORD=ci-only postgres:17
+          trap 'docker rm -f rewards-check >/dev/null 2>&1' EXIT
+          for i in $(seq 1 60); do docker exec rewards-check pg_isready -U postgres && break; sleep 1; done
+          cat backend/database/review/rewards-fixture.sql backend/database/review/study-paper-rewards.sql backend/database/review/rewards-check.sql | docker exec -i rewards-check psql -U postgres -v ON_ERROR_STOP=1
+  api-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    env:
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon
+      SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-server
+      AI_GATEWAY_URL: http://127.0.0.1:8787
+      AI_GATEWAY_SECRET: ci-only-unused-gateway-placeholder
+      OCR_SERVICE_URL: http://127.0.0.1:8000
+      OCR_SERVICE_SECRET: ci-only-unused-ocr-placeholder
+      CRON_SECRET: ci-only-unused-cron-placeholder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Load a pinned public API test fixture
+        uses: actions/checkout@v4
+        with:
+          repository: zehra4088194-design/ilmAI
+          ref: 6d350f73c6e4bb5e3f2112cb9d1cc73c5a57045f
+          path: ci-server
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ci-server/package-lock.json
+      - name: Check adapters in a disposable copy only
+        run: |
+          python3 backend/apply-backend.py ci-server
+          cd ci-server
+          npm ci
+          npm run typecheck
+          npm test -- --run
+          npm run test:gateway
+          NODE_OPTIONS=--max-old-space-size=4096 npm run build
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Parse the Windows build helpers
+        shell: pwsh
+        run: |
+          Get-ChildItem *.ps1 | ForEach-Object {
+            $tokens = $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors.Count) { throw ($errors | Out-String) }
+          }
+      - name: Verify the wrapper and offline lessons
+        run: python3 qa/check-assets.py
+      - name: Build native APK and unsigned bundle
+        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: study-android-review
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/bundle/release/*.aab
+            app/build/generated/studyLessons/project-experiences/
+            gradlew
+            gradlew.bat
+            gradle/wrapper/*
+          retention-days: 7
+          if-no-files-found: error
+      - name: Android lint
+        run: ./gradlew --no-daemon :app:lintDebug
+
+      - name: Emulator smoke tests
+        timeout-minutes: 12
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          if test -e /dev/kvm; then sudo chgrp $(id -gn) /dev/kvm && sudo chmod g+rw /dev/kvm; fi
+          sdkmanager 'system-images;android-35;google_apis;x86_64' 'emulator' > /tmp/study-sdk.log
+          if ldd "$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64-headless" | grep -qi 'libpulse.*not found'; then
+            sudo apt-get update -qq && sudo apt-get install -y libpulse0
+          fi
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n study_ci -k 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          df -h .
+          avd_config="$ANDROID_AVD_HOME/study_ci.avd/config.ini"
+          if [ -f "$avd_config" ]; then
+            sed -i -e '/^disk.dataPartition.size/d' -e '/^hw.ramSize/d' "$avd_config"
+            printf 'disk.dataPartition.size=2048M\nhw.ramSize=2048\n' >> "$avd_config"
+          fi
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          ready=false
+          trap 'adb emu kill || true' EXIT
+          for gpu in swiftshader software off; do
+            "$ANDROID_HOME/emulator/emulator" -avd study_ci -no-window -no-snapshot -no-audio -no-boot-anim -gpu "$gpu" -partition-size 2048 -camera-back none -camera-front none > /tmp/study-emulator.log 2>&1 &
+            pid=$!
+            for i in $(seq 1 85); do
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              if timeout 6 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then ready=true; break; fi
+              sleep 2
+            done
+            if [ "$ready" = true ]; then break; fi
+            tail -80 /tmp/study-emulator.log
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" || true
+          done
+          [ "$ready" = true ] || exit 1
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          ./gradlew --no-daemon connectedDebugAndroidTest
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+          adb shell am start -W -n study.ilmai.mobile/.MainActivity
+          sleep 3
+          adb exec-out screencap -p > sign-in.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: study-device-checks
+          path: |
+            sign-in.png
+            app/build/outputs/androidTest-results/
+            app/build/reports/androidTests/
+            app/build/reports/tests/
+            app/build/reports/lint-results-debug.txt
+          retention-days: 7
+          if-no-files-found: ignore

@@ -1,95 +1,36 @@
-# ilmAI.study-mobile
+# ilmAI.study-mobile · Android 0.3.0
 
-# 0.2 configuration update (not a complete app)
+Android Studio project for **ilmai.study**. Package **study.ilmai.mobile**. Java 17, Android 8 and later (API 26+), compile and target API 36. This is a development build. It uses the Study account, data policies and shared token wallet. It ships with purchases and ads off.
 
-The Study-only RevenueCat public key and AdMob app/banner/rewarded IDs are now stored in app/build.gradle. Account > Monetization setup displays integration readiness. SDK dependencies, live SDK calls, purchase and reward fulfillment are NOT implemented in this archive. No ads or purchases run. RevenueCat connector confirmed Play app appefece4e96f, package study.ilmai.mobile, credentials configured; all five products are Test Store only. Current offering default; entitlements pro, elite, ilm_ai_pro. No production catalog or wallet mapping verified. No server, database, GitHub or Online changes. This archive is a configuration update to the native alpha, not a completed website port.
+## Start on Windows
 
-# ilmAI Study — Native Android source (development alpha)
+1. Extract the whole distribution to a short writable path, for example E:\ilmAI.study-mobile. Open the folder containing settings.gradle in Android Studio. Use SDK Platform 36, Build Tools and a compatible JDK 17 or 21.
+2. Double-click build-study.bat to run checks and create app\build\outputs\apk\debug\app-debug.apk. The packaged ZIP contains the Gradle wrapper and both lesson bundles. First build downloads the Gradle distribution and Maven dependencies.
+3. The batch launcher places Gradle, Android user files and build temporary files under .local-build beside the project. It respects an existing SDK, including E:\Android\Sdk. Android Studio has separate IDE and SDK cache settings. Nothing is removed from C.
+4. The Gradle project is at the repository root. Both 3D lessons are packaged from the local lessons directory by the prepareStudyLessons task. Android Studio and the Windows launcher use the same source. A separate checkout of the website is unnecessary for an Android build.
+5. For a future authorized local release, build-signed.bat prompts for a new version code, existing upload keystore path, alias and masked passwords. It builds a release APK and AAB and checks the bundle signature. Confirm the correct upload certificate in Play Console first. Keep key material outside this folder. The script never uploads files or enables live billing or ads.
 
-**Not a production release or a full website port.** This is an independently buildable project layout using native Android Java views; no WebView, Expo, or React Native runtime is needed. The source is based on inspected `zehra4088194-design/ilmAI` main files and read-only metadata of the `ilm AI` Supabase project. Colors and navigation are an approximation of the Study site, not a pixel-identical reproduction. The package ID `study.ilmai.mobile`, launcher icon and version `0.2.0-alpha` are provisional. Confirm them before registering a Play Store app.
+## Try without an account
 
-## 1. Open and build in Android Studio (Windows)
+Choose **Explore offline** from sign-in. Open Space Exploration or Plants, practise quick maths, read a local PDF, or write your own paper. Save the student copy and teacher key separately before leaving the editor. Manual papers contain only the questions typed on this device. The two interactive lessons render bundled project code in a restricted local WebView. No website session, JavaScript bridge or remote data is exposed to that renderer. The other screens use native Android views.
 
-1. Extract this ZIP into a folder such as `E:\ilmAI-Study-Android`.
-2. Install Android Studio with Android SDK Platform 36 and SDK Build Tools. Use Android Studio's embedded JDK 17 or newer compatible JDK. In Settings > Build, Execution, Deployment > Build Tools > Gradle select the embedded JDK.
-3. Open the extracted `ilmAI-Study-Android` directory (not `app` and not `backend`). It contains `settings.gradle`.
-4. If Android Studio asks for a Gradle distribution, use Gradle 8.13. The wrapper binary is not bundled because the authoring environment had no Gradle installation or network access. To generate it, open PowerShell in this directory with JDK 17+ available on PATH (or set JAVA_HOME to Android Studio's bundled `jbr` directory), then run:
+## Connected features
 
-   ```powershell
-   powershell.exe -ExecutionPolicy Bypass -File .\bootstrap-gradle.ps1
-   ```
+- Email login, registration, recovery and Google PKCE use the configured Supabase project. Google needs the exact callback study.ilmai.mobile://auth/callback on the redirect allowlist. Confirm email templates and provider configuration in staging. Profiles, credentials and actions can affect real accounts. Use a dedicated test identity.
+- Home refreshes the shared balance every second while visible. Requests never overlap. The wallet service can show unavailable if the backend is absent or the wallet is uninitialized. Device time and network latency can delay updates.
+- Explore includes smart syllabus tests, saved attempts, adaptive MCQ practice, revision, flashcards, tutor, planner, library downloads, scan, assignments, family links, teacher classrooms and institutional views. Teacher test generation checks role, plan, active syllabus and verified rewards. Changes made in the PDF editor affect exports. Class assignment uses the original approved server test.
+- Chat history, personal bookmarks, planner tasks and offline reading are scoped to the account on this device. The tutor route supports independent school and college students with a completed profile. Teacher and university tools have their own routes. Institutional administration, live Quran sessions, live competition entry and some video playback open external pages. Notifications are an in-app inbox.
 
-   The bootstrap downloads Gradle from its official distribution URL, checks the official SHA-256 value, then generates the wrapper. It requires working internet access. Reopen/sync the Android project after generation.
-5. Select an Android emulator (API 26+) or a USB-connected Android phone with developer options enabled. Click Run. Alternatively run `.\gradlew.bat assembleDebug` in PowerShell after wrapper generation. Expected output path: `app/build/outputs/apk/debug/app-debug.apk`.
-6. Only after successful tests, use Build > Generate Signed Bundle / APK to produce a release AAB. Keep the signing keystore private. Do not publish this alpha as a finished app.
+## Backend and rollout
 
-## 2. Backend and login
+The draft mobile API adapters live under **backend/** in this repository. Android builds only compile the app module. CI can test the adapters against a disposable checkout of the Study server. A push to this repository does not install anything on the Study website or in Supabase.
 
-- `app/build.gradle` already contains the verified project URL and matching public Supabase publishable key. These are client credentials, not service-role credentials. Do not add server secrets, RevenueCat secret keys or database passwords to the app.
-- Email/password login calls the existing Supabase Auth project, then retrieves the authenticated user's profile. Use a dedicated test account, preferably a completed independent student account. There are no database migrations or seed users in this package.
-- Google login uses browser-based PKCE. Before testing it, add exactly `study.ilmai.mobile://auth/callback` to the existing Supabase Authentication > URL Configuration > Redirect URLs allowlist, if not already present. Keep the existing web callbacks. The Google provider must remain configured in the same project. For a production release use a verified HTTPS Android App Link rather than the provisional custom scheme, and test interrupted and repeated sign-in. This package has not altered OAuth settings.
-- Sign-up and password recovery currently launch the existing website in the external browser. They are not native screens yet. No browser session is embedded or copied into the app.
-- Android session storage uses AES-GCM with Android Keystore. The native app sends user access tokens to the two mobile endpoints over HTTPS. It never has a service role key. Read queries use the normal authenticated Data API policies. No existing user is migrated, deleted or granted credits by the package.
+- The server integration helper is backend/apply-backend.py. It accepts a clean local Study server checkout and validates its auth helper and destination paths before copying files. For integration testing, run it only on a disposable staging copy and review the changes. Confirm token rejection, role separation, browser sign-in, course access and billing. The database scripts under backend/database/review are separate from automatic migrations. Never run rewards-fixture.sql or rewards-check.sql on live data.
+- For an isolated test, match the app's Study and Supabase URLs and publishable key to staging. Service keys and upload secrets must stay out of the app.
+- The optional reward service requires a review of study-paper-rewards.sql, the AdMob verification callback at /api/mobile/reward, STUDY_ADMOB_REWARDED_UNIT set to the numeric placement suffix, and STUDY_ADMOB_SSV_ENABLED=true on the server. Free automatic generation stays locked until two distinct accepted receipts are available. Never substitute client callbacks for verified receipts.
+- Test builds can opt into sample AdMob units with -PstudyTestAds=true or RevenueCat sandbox with -PstudyTestStore=true and a public STUDY_RC_TEST_KEY starting with test_. Use dedicated test accounts. The free-plan checks and consent gate are enforced separately. Sample ads may not supply signed rewards. Purchases and restore do not locally grant a plan or tokens.
+- A production release still requires Play products attached to the Study packages, verified server entitlement and wallet reconciliation, purchase, restore and cancellation tests, and an approved live advertising configuration. Release switches are disabled in source. A signed build alone will not turn them on.
 
-## 3. Draft server adapter — required for AI Tutor and wallet
+## Checks before release
 
-Do not copy these files over the live server directly. The adapter requires review, TypeScript checking and staging tests. The existing website is NOT changed by this ZIP and neither endpoint is deployed by this delivery.
-
-In Git Bash in your existing `ilmAI` clone:
-
-```bash
-git switch main
-git pull --ff-only
-git switch -c review/native-study-android
-python /e/ilmAI-Study-Android/backend/apply-backend.py .
-git status --short
-git diff -- src/lib/supabase/server.ts
-npm ci
-npm run typecheck
-npm run test:gateway
-```
-
-Adjust `/e/ilmAI-Study-Android` to the actual extracted path. Review every new file under `src/app/api/mobile/` and `src/lib/supabase/mobile-context.ts`. The installer checks an exact auth-helper anchor, refuses to overwrite new files, and does not commit or deploy anything. The modified `createClient()` only uses the native context when an explicit mobile route has validated a bearer token; otherwise it follows the existing cookie-based path unchanged. The AI endpoint delegates to the current metered AI handler instead of creating a new billing system. The wallet endpoint reads `getCreditBalances` only and intentionally does not call `ensureWallet` (no implicit signup grant). An uninitialized wallet is reported as unavailable.
-
-Before deploying, review the request-local context design, existing middleware, rate limits, role/onboarding checks, stream completion and idempotency/charging behavior. Test in a non-production environment with a separate account. Make sure invalid, expired and foreign tokens return 401; simultaneous requests never cross accounts; ordinary browser auth and existing web AI requests still work; a successful request deducts from the shared wallet exactly once and the response is not cached. The mobile wallet display refreshes on opening the home screen, manually, and every 15 seconds while foregrounded on Home. It is **not** instant realtime sync. No new wallet is created by the balance display. A metered AI request can of course use the test account's existing allowance.
-
-After staging validation, commit only the reviewed server changes to a branch, open a PR, and merge/redeploy the Study service using your normal Coolify workflow. No `ilmai.online` change is required by this draft. The backend is deliberately not pushed or deployed by this package. Do not run database migrations to make this app work.
-
-## 4. Scope and known gaps
-
-| Component | Status in source |
-|---|---|
-| Native Android shell / navigation, light and dark theme | Written, not device-tested |
-| Email login, Google PKCE, session persistence | Written, live end-to-end testing required |
-| Existing user profile and subscription tier display | Read-only source, schema checked |
-| Subject / chapter / active topic browsing | Read-only source, schema and active-row policies checked |
-| Library | Native list, first 100 matching resources, opens HTTPS viewer externally; no full search, pagination, native PDF or offline downloads |
-| Notes, flashcards, progress | Read-only listings; no note editing or flashcard review |
-| Shared wallet | Draft adapter; foreground polling, not realtime |
-| AI Tutor | Draft metered adapter; native conversation, plain text only; not deployed, streaming rendering and persisted chat history not ported |
-| Question banks / structured topic-subtopic system / full tests | Not implemented. No legacy questions exposed or enabled |
-| Lectures, adaptive practice, MCQ engine, scan and solve, planner, projects, past papers, study buddies, notifications, offline content | Not implemented as native modules |
-| Teacher/parent/institution/university workflows and kids dashboard | Not ported; website remains the source of truth |
-| Profile editing, account deletion, native registration and password recovery | Not ported (registration/recovery are browser actions) |
-| RevenueCat, Play Billing, AdMob | Not implemented or enabled; no web checkout, popups or ad requests. Product mappings, purchase restoration, server verification and audience/consent rules require a separate reviewed integration |
-| APK / AAB | Not generated here; requires Android Studio build |
-
-## 5. Verification performed and remaining tests
-
-Performed: GitHub package, dashboard, curriculum, library, authentication, metered chat and wallet source inspection; Supabase project URL / publishable-key match; read-only live schema and SELECT-policy metadata inspection; Java source syntax parsing (JDK compiler parser), XML parse, TypeScript transpilation diagnostics, and backend installer fixture. These are **not** Android compilation, TypeScript integration typechecking, or live API tests. The live profile SELECT policy appears broadly permissive; it was not changed or security-audited in this task. The app selects only the current authenticated profile. Review the server's existing grants and policies separately.
-
-Not run: Gradle compile, emulator, real-device UI, Google sign-in, integration typecheck against the entire Next.js repository, metered AI call, wallet isolation, Play Billing or release signing. The source is a partial development delivery, not verified production software.
-
-Recommended acceptance tests: existing test account email sign-in; Google OAuth cancel/retry; app process restart; sign out only current device; class/board filtering; inactive subject/chapter/topic not shown; missing wallet row does not create one; wallet changes in Study/Online reflected after refresh; role restrictions; offline/error and loading states; accessibility font sizes and keyboard insets; no unauthorized requests or charges; test with both a FREE and paid test account. Then port the missing native modules and run an actual full regression suite before Play Store publication.
-
-## Source references
-
-- https://github.com/zehra4088194-design/ilmAI/blob/main/package.json
-- https://github.com/zehra4088194-design/ilmAI/blob/main/src/lib/supabase/server.ts
-- https://github.com/zehra4088194-design/ilmAI/blob/main/src/app/api/ai/chat/route.ts
-- https://github.com/zehra4088194-design/ilmAI/blob/main/src/lib/wallet/balance.ts
-- https://github.com/zehra4088194-design/ilmAI/blob/main/src/lib/wallet/metering-context.ts
-- https://github.com/zehra4088194-design/ilmAI/blob/main/src/app/(dashboard)/study/page.tsx
-- https://github.com/zehra4088194-design/ilmAI/blob/main/src/app/(dashboard)/library/page.tsx
-- https://developer.android.com/build/releases/agp-8-11-0-release-notes
-- https://supabase.com/docs/guides/auth/server-side/advanced-guide
+Run the Native Study Android workflow and inspect the APK, unit test results, lint report and emulator checks. On a physical test phone verify Google login, cancellation, session restart, role changes, disabled topics, class joins and grades, Urdu PDFs, offline reads, one AI debit, wallet changes from Online, deletion with a disposable user and account separation. Check SDK consent, ads, checkout and restore only in a controlled test configuration. Confirm app identity and signing certificate before distribution.

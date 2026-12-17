@@ -4,3 +4,16 @@ local.properties
 *.jks
 *.keystore
 .idea/
+
+.local-build/
+app/src/main/assets/project-experiences/
+*.p12
+*.pem
+*.aab
+*.apk
+*.pfx
+.env
+.env.*
+**/__pycache__/
+*.properties.local
+keystore.properties

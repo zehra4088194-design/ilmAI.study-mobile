@@ -1,85 +1,343 @@
 package study.ilmai.mobile;
 
-import android.app.Activity;
-import android.os.*;
+import android.app.*;
 import android.content.*;
 import android.content.res.Configuration;
-import android.graphics.Color;
-import android.graphics.Typeface;
+import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.*;
+import android.text.InputType;
 import android.view.*;
 import android.widget.*;
-import android.text.method.PasswordTransformationMethod;
 import org.json.*;
+import java.io.*;
+import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.Consumer;
+import static study.ilmai.mobile.StudyApi.*;
 
-public final class MainActivity extends Activity {
-    private static final int VIOLET=0xff7959e8;
-    private int bg, surface, ink, muted, edge;
-    private LinearLayout root, body, bar;
-    private TextView walletLabel;
-    private StudyApi api;
-    private JSONObject profile;
-    private final ExecutorService io=Executors.newSingleThreadExecutor();
-    private final Handler handler=new Handler(Looper.getMainLooper());
-    private int generation=0;
-    private String page="Home";
-    private JSONArray history=new JSONArray();
-    private boolean chatBusy=false, active=false, walletBusy=false;
-    private final Runnable refreshWallet=new Runnable(){public void run(){if(active&&profile!=null&&page.equals("Home"))loadWallet();if(active)handler.postDelayed(this,15000);}};
-    private interface Work<T>{T run()throws Exception;}
-    private interface Done<T>{void accept(T x)throws Exception;}
-    private int dp(float v){return (int)(getResources().getDisplayMetrics().density*v+.5f);}
-    private void colors(){boolean dark=getPreferences(0).getBoolean("dark",(getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES);bg=dark?0xff111021:0xfff5f4fa;surface=dark?0xff211e35:Color.WHITE;ink=dark?0xfff5f3ff:0xff211b35;muted=dark?0xffb8b1cc:0xff69617f;edge=dark?0xff39344f:0xffe5e0f0;getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
-    @Override public void onCreate(Bundle b){super.onCreate(b);api=new StudyApi(this);colors();if(getIntent().getData()!=null)callback(getIntent().getData());else if(api.signedIn())loadProfile();else loginScreen();}
-    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);if(i.getData()!=null)callback(i.getData());}
-    @Override protected void onResume(){super.onResume();active=true;handler.removeCallbacks(refreshWallet);handler.post(refreshWallet);}
-    @Override protected void onPause(){active=false;handler.removeCallbacks(refreshWallet);super.onPause();}
-    @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);io.shutdownNow();super.onDestroy();}
-    private <T> void run(Work<T> work,Done<T> done,Done<Exception> error){int stamp=generation;io.execute(()->{try{T value=work.run();runOnUiThread(()->{if(isFinishing()||isDestroyed()||stamp!=generation)return;try{done.accept(value);}catch(Exception e){showError(e);}});}catch(Exception e){runOnUiThread(()->{if(isFinishing()||isDestroyed()||stamp!=generation)return;try{if(error!=null)error.accept(e);else showError(e);}catch(Exception ignored){showError(e);}});}});}
-    private void showError(Exception e){String msg=e.getMessage();if(msg==null||msg.length()>300)msg="Request could not be completed. Please try again.";new android.app.AlertDialog.Builder(this).setTitle("Unable to continue").setMessage(msg).setPositiveButton("OK",null).show();}
-    private GradientDrawable shape(int c,int stroke,int radius){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(radius));if(stroke!=0)d.setStroke(dp(1),stroke);return d;}
-    private LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
-    private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setLineSpacing(dp(2),1.1f);return t;}
-    private void space(LinearLayout l,int height){View v=new View(this);l.addView(v,new LinearLayout.LayoutParams(1,dp(height)));}
-    private void add(LinearLayout l,View v){l.addView(v,new LinearLayout.LayoutParams(-1,-2));}
-    private TextView button(String label,Runnable action,boolean primary){TextView t=text(label,15,primary?Color.WHITE:ink,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(14),dp(13),dp(14),dp(13));t.setMinHeight(dp(48));t.setBackground(shape(primary?VIOLET:surface,primary?0:edge,14));t.setOnClickListener(v->action.run());t.setFocusable(true);t.setClickable(true);return t;}
-    private EditText input(String hint,boolean password){EditText e=new EditText(this);e.setHint(hint);e.setTextColor(ink);e.setHintTextColor(muted);e.setTextSize(16);e.setPadding(dp(14),dp(14),dp(14),dp(14));e.setBackground(shape(surface,edge,12));if(password){e.setInputType(129);e.setTransformationMethod(PasswordTransformationMethod.getInstance());}return e;}
-    private void shell(String title,String sub,boolean nav){generation++;walletLabel=null;walletBusy=false;root=vertical();root.setBackgroundColor(bg);root.setPadding(0,dp(4),0,0);if(Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets in=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime());v.setPadding(in.left,in.top,in.right,in.bottom);return i;});setContentView(root);
-        LinearLayout header=vertical();header.setPadding(dp(20),dp(12),dp(20),dp(12));add(header,text("ilmAI  /  STUDY",12,VIOLET,true));space(header,6);add(header,text(title,29,ink,true));if(!sub.isEmpty())add(header,text(sub,14,muted,false));add(root,header);
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);body=vertical();body.setPadding(dp(20),dp(4),dp(20),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        if(nav){bar=new LinearLayout(this);bar.setBackgroundColor(surface);bar.setPadding(dp(4),dp(7),dp(4),dp(7));for(String dest:new String[]{"Home","Study","AI Tutor","More"}){TextView tab=text(dest,13,page.equals(dest)?VIOLET:muted,true);tab.setGravity(Gravity.CENTER);tab.setMinHeight(dp(48));tab.setOnClickListener(v->navigate(dest));bar.addView(tab,new LinearLayout.LayoutParams(0,-2,1));}add(root,bar);}
+public final class MainActivity extends androidx.activity.ComponentActivity {
+    interface Task<T> { T start()throws Exception; }
+    interface Result<T> { void use(T value)throws Exception; }
+    final Handler ui=new Handler(Looper.getMainLooper());
+    final ExecutorService work=Executors.newSingleThreadExecutor();
+    final ArrayDeque<Runnable> stack=new ArrayDeque<>();
+    StudyApi api;
+    JSONObject profile;
+    School school;
+    StudyTools tools;
+    Practice practice;
+    Services services;
+    Vault vault;
+    int bg,ink,muted,line,panel,accent,soft,epoch;
+    boolean dark,active,busy,balancePending;
+    String tab="Home",owner="";
+    LinearLayout body, header;ScrollView scroll;
+    TextView balance;String balanceText="Checking…";
+    Runnable release;
+    Consumer<Uri> picked;
+    final Runnable poll=new Runnable(){public void run(){
+        if(active&&profile!=null&&balance!=null)refreshBalance();
+        if(active)ui.postDelayed(this,1000);
+    }};
+    @Override public void onCreate(Bundle b){
+        super.onCreate(b);api=new StudyApi(getApplicationContext());theme();
+        getOnBackPressedDispatcher().addCallback(this,new androidx.activity.OnBackPressedCallback(true){public void handleOnBackPressed(){back();}});
+        school=new School(this);tools=new StudyTools(this);practice=new Practice(this);services=new Services(this);
+        vault=new Vault(this);Uri link=getIntent().getData();setIntent(new Intent());
+        if(link!=null&&!api.signedIn())callback(link);else if(api.signedIn())loadProfile();else login();
     }
-    private LinearLayout card(String title,String subtitle,Runnable action){LinearLayout l=vertical();l.setPadding(dp(16),dp(15),dp(16),dp(15));l.setBackground(shape(surface,edge,18));add(l,text(title,17,ink,true));if(!subtitle.isEmpty()){space(l,5);add(l,text(subtitle,14,muted,false));}if(action!=null){l.setOnClickListener(v->action.run());l.setFocusable(true);}add(body,l);space(body,10);return l;}
-    private void status(String msg){add(body,text(msg,14,muted,false));space(body,12);}
-    private void openWeb(String path){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(BuildConfig.STUDY_URL+path)));}catch(Exception e){showError(e);}}
-    private void loginScreen(){profile=null;page="Login";shell("Welcome back","Your learning, anywhere.",false);card("One account. All your learning.","Sign in with your existing ilmAI Study account. Your data stays on the same server.",null);EditText email=input("Email address",false);email.setInputType(33);EditText pass=input("Password",true);add(body,email);space(body,10);add(body,pass);space(body,16);TextView sign=button("Sign in",()->{},true);sign.setOnClickListener(v->{String e=email.getText().toString().trim(),p=pass.getText().toString();if(e.isEmpty()||p.isEmpty()){showError(new Exception("Enter email and password"));return;}sign.setEnabled(false);sign.setText("Signing in...");run(()->{api.login(e,p);return true;},x->{pass.setText("");loadProfile();},err->{sign.setEnabled(true);sign.setText("Sign in");showError(err);});});add(body,sign);space(body,10);add(body,button("Continue with Google",()->run(()->api.googleUrl(),u->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u))),null),false));space(body,10);add(body,button("Create account on website",()->openWeb("/register"),false));space(body,10);add(body,button("Forgot password",()->openWeb("/forgot-password"),false));}
-    private void callback(Uri uri){if(profile!=null)return;page="Login";shell("Signing in","Completing Google authentication",false);status("Connecting securely...");run(()->{api.exchange(uri);return true;},x->loadProfile(),err->{loginScreen();showError(err);});}
-    private void loadProfile(){page="Home";shell("Connecting","Loading your existing profile",false);status("Please check your internet connection if this takes longer than usual.");run(()->api.profile(),p->{profile=p;history=new JSONArray();chatBusy=false;navigate("Home");},err->{body.removeAllViews();status("Could not load your profile.");add(body,button("Retry",this::loadProfile,true));space(body,10);add(body,button("Complete profile on website",()->openWeb("/dashboard"),false));space(body,10);add(body,button("Sign out",this::signOut,false));showError(err);});}
-    private String val(JSONObject j,String k,String fallback){return j==null||j.isNull(k)||j.optString(k).isEmpty()?fallback:j.optString(k);}
-    private boolean student(){return profile!=null&&"student".equals(val(profile,"role",""))&&profile.optBoolean("is_profile_complete",false)&&"".equals(val(profile,"sponsored_institution_name",""))&&!"university".equals(val(profile,"education_level",""));}
-    private void navigate(String dest){if(profile==null){loginScreen();return;}page=dest;if(dest.equals("Home"))home();else if(dest.equals("Study"))subjects();else if(dest.equals("AI Tutor"))chat();else if(dest.equals("More"))more();else if(dest.equals("Library"))library(null,null);else if(dest.equals("Notes"))notes();else if(dest.equals("Flashcards"))decks();else if(dest.equals("Progress"))progress();else if(dest.equals("Account"))account();}
-    private void home(){shell("Hello, "+val(profile,"full_name","learner"),"Your study command center",true);LinearLayout balance=card("Shared wallet","Same balance as the Study and Online services",null);walletLabel=text("Checking balance...",27,VIOLET,true);space(balance,10);add(balance,walletLabel);add(balance,button("Refresh balance",this::loadWallet,false));loadWallet();card("Your plan",val(profile,"subscription_tier","Unknown")+"  /  "+val(profile,"grade_level","No grade selected"),()->navigate("Account"));if(!student())card("Account setup or role", "Full institution, parent, university and teacher workflows remain on the website in this build.",()->openWeb("/dashboard"));card("Study subjects","Chapters and learning resources",()->navigate("Study"));card("AI Tutor","Ask a question using the existing metered backend",()->navigate("AI Tutor"));card("Library","Books, notes and available resources",()->navigate("Library"));card("Progress","Recent study sessions",()->navigate("Progress"));}
-    private void loadWallet(){if(walletLabel==null||walletBusy)return;walletBusy=true;run(()->api.wallet(),j->{walletBusy=false;if(walletLabel==null)return;if(j.isNull("available")||!j.has("available"))walletLabel.setText("Not available for this account");else walletLabel.setText(j.optBoolean("frozen")?"Wallet frozen":j.optLong("available")+" available");},e->{walletBusy=false;if(walletLabel!=null)walletLabel.setText("Wallet service unavailable");});}
-    private void subjects(){shell("Study","Choose your subject",true);if(!student()){status("Native curriculum browsing is restricted to completed independent school/college student profiles in this build.");return;}status("Loading subjects...");String board=val(profile,"board",""),grade=val(profile,"grade_level","");run(()->api.rows("subjects","select=id,name,slug,grade_levels&is_active=eq.true&order=name"+(board.isEmpty()?"":"&boards=cs."+StudyApi.enc(new JSONArray().put(board).toString().replace('[','{').replace(']','}')))+(grade.isEmpty()?"":"&grade_levels=cs."+StudyApi.enc(new JSONArray().put(grade).toString().replace('[','{').replace(']','}')))),a->{body.removeAllViews();if(a.length()==0)status("No active subjects found for your profile.");for(int i=0;i<a.length();i++){JSONObject s=a.getJSONObject(i);card(val(s,"name","Subject"),"Explore chapters",()->chapters(s));}},e->{body.removeAllViews();status("Unable to load subjects.");add(body,button("Retry",this::subjects,true));showError(e);});}
-    private boolean includes(JSONArray a,String v){if(a==null||a.length()==0)return true;for(int i=0;i<a.length();i++)if(v.equals(a.optString(i)))return true;return false;}
-    private void chapters(JSONObject s){page="Study";shell(val(s,"name","Subject"),"Active chapters",true);add(body,button("Back to subjects",this::subjects,false));space(body,10);status("Loading chapters...");run(()->api.rows("chapters","select=id,name,slug,boards,grade_levels,order_index&subject_id=eq."+StudyApi.enc(s.optString("id"))+"&is_active=eq.true&order=order_index"),a->{body.removeAllViews();add(body,button("Back to subjects",this::subjects,false));space(body,10);int n=0;String grade=val(profile,"grade_level",""),board=val(profile,"board","");for(int i=0;i<a.length();i++){JSONObject c=a.getJSONObject(i);JSONArray gs=c.optJSONArray("grade_levels"),ss=s.optJSONArray("grade_levels");if(!board.isEmpty()&&!includes(c.optJSONArray("boards"),board))continue;if(!grade.isEmpty()&&((gs==null||gs.length()==0)?ss!=null&&ss.length()>1:!includes(gs,grade)))continue;n++;card(val(c,"name","Chapter"),"Active topics and chapter resources",()->topics(s,c));}if(n==0)status("No matching chapters.");},null);}
-    private void topics(JSONObject subject, JSONObject chapter){page="Study";shell(val(chapter,"name","Chapter"),"Active topics and reading material",true);card("Chapter resources","Books, reading files and notes",()->library(subject.optString("id"),chapter.optString("id")));card("Back to chapters","Return to subject",()->chapters(subject));status("Loading active topics...");run(()->api.rows("topics","select=id,name,content,order_index&chapter_id=eq."+StudyApi.enc(chapter.optString("id"))+"&is_active=eq.true&order=order_index"),a->{body.removeAllViews();card("Chapter resources","Books, reading files and notes",()->library(subject.optString("id"),chapter.optString("id")));card("Back to chapters","Return to subject",()->chapters(subject));if(a.length()==0)status("No active topics found in the existing topic table.");for(int i=0;i<a.length();i++){JSONObject t=a.getJSONObject(i);card(val(t,"name","Topic"),"Read topic",()->{shell(val(t,"name","Topic"),"Topic content",true);add(body,button("Back to topics",()->topics(subject,chapter),false));space(body,12);card("Reading",val(t,"content","No text provided"),null);});}status("Structured subtopic question banks are not included in this build.");},null);}
-    private void library(String subject,String chapter){page="Library";shell("Library","Textbooks and chapter materials",true);if(!student()){status("Native library browsing requires a completed independent student profile.");return;}status("Loading catalog...");String query="select=id,title,resource_type,content_section,board,grade_level,drive_url,light_file_url,dark_file_url&order=created_at.desc&limit=100";if(subject!=null)query+="&subject_id=eq."+StudyApi.enc(subject);if(chapter!=null)query+="&chapter_id=eq."+StudyApi.enc(chapter);String grade=val(profile,"grade_level",""),board=val(profile,"board","");if(!board.isEmpty()&&!grade.isEmpty())query+="&and=(or(board.is.null,board.eq."+StudyApi.enc(board)+"),or(grade_level.is.null,grade_level.eq."+StudyApi.enc(grade)+"))";else if(!board.isEmpty())query+="&or=(board.is.null,board.eq."+StudyApi.enc(board)+")";else if(!grade.isEmpty())query+="&or=(grade_level.is.null,grade_level.eq."+StudyApi.enc(grade)+")";final String q=query;run(()->api.rows("library_resources",q),a->{body.removeAllViews();if(a.length()==0)status("No accessible resources found. Catalog access may require the web library's server-side rules.");for(int i=0;i<a.length();i++){JSONObject r=a.getJSONObject(i);card(val(r,"title","Resource"),val(r,"resource_type","Material")+" / "+val(r,"content_section","reading"),()->{String link=val(r,"light_file_url",val(r,"drive_url",""));Uri u=Uri.parse(link);if(!"https".equals(u.getScheme())){showError(new Exception("This resource needs the website viewer."));return;}try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception e){showError(e);}});}if(a.length()==100)status("Showing the first 100 matching resources.");},e->{body.removeAllViews();status("Native catalog access unavailable. No access rules have been bypassed.");add(body,button("Open web library",()->openWeb("/library"),false));});}
-    private void chat(){shell("AI Tutor","Native conversation with ilmAI",true);if(!student()){status("AI Tutor for this account role is available on the website in this build.");return;}for(int i=0;i<history.length();i++){JSONObject m=history.optJSONObject(i);if(m!=null)card("user".equals(m.optString("role"))?"You":"ilmAI",m.optString("content"),null);}EditText message=input("Ask a study question",false);message.setSingleLine(false);message.setMinLines(3);message.setMaxLines(5);add(body,message);space(body,10);TextView send=button(chatBusy?"Generating...":"Send message",()->{},true);send.setEnabled(!chatBusy);add(body,send);space(body,8);status("AI usage is charged by the existing Study server, not by the mobile app.");send.setOnClickListener(v->{String m=message.getText().toString().trim();if(m.isEmpty()||m.length()>4000){showError(new Exception("Enter a question up to 4,000 characters."));return;}send.setEnabled(false);send.setText("Generating...");chatBusy=true;int stamp=generation;JSONObject oldProfile=profile;JSONArray previous=new JSONArray();for(int i=Math.max(0,history.length()-12);i<history.length();i++)previous.put(history.opt(i));io.execute(()->{try{String answer=api.chat(m,previous);runOnUiThread(()->{if(isDestroyed()||profile!=oldProfile)return;chatBusy=false;try{history.put(StudyApi.obj("role","user","content",m));history.put(StudyApi.obj("role","assistant","content",answer));}catch(Exception ignored){}if(page.equals("AI Tutor"))chat();});}catch(Exception e){runOnUiThread(()->{if(isDestroyed()||profile!=oldProfile)return;chatBusy=false;if(page.equals("AI Tutor")){if(generation==stamp){send.setEnabled(true);send.setText("Send message");}else chat();showError(e);}});}});});}
-    private void more(){shell("Explore","Your learning tools and settings",true);for(String p:new String[]{"Library","Notes","Flashcards","Progress","Account"})card(p,"Open native screen",()->navigate(p));card("Other web modules","Full tests, practice, projects, lectures, planner and institution tools are not ported yet.",()->openWeb("/dashboard"));}
-    private void notes(){shell("My notes","Your saved study notes",true);status("Loading notes...");run(()->api.rows("notes","select=id,title,content,updated_at&user_id=eq."+StudyApi.enc(profile.optString("id"))+"&order=updated_at.desc&limit=50"),a->{body.removeAllViews();if(a.length()==0)status("No notes yet.");for(int i=0;i<a.length();i++){JSONObject n=a.getJSONObject(i);card(val(n,"title","Untitled note"),val(n,"content","No text available"),null);}status("Read-only in this build.");},null);}
-    private void decks(){shell("Flashcards","Your saved decks",true);status("Loading decks...");run(()->api.rows("flashcard_decks","select=id,name,description,total_cards,updated_at&user_id=eq."+StudyApi.enc(profile.optString("id"))+"&order=updated_at.desc&limit=50"),a->{body.removeAllViews();if(a.length()==0)status("No saved decks.");for(int i=0;i<a.length();i++){JSONObject n=a.getJSONObject(i);card(val(n,"title",val(n,"name","Flashcard deck")),val(n,"description","Saved deck"),null);}status("Deck listing only; review and editing not ported.");},null);}
-    private void progress(){shell("Progress","Recent learning activity",true);status("Loading sessions...");run(()->api.rows("study_sessions","select=id,date,type,duration,xp_earned&user_id=eq."+StudyApi.enc(profile.optString("id"))+"&order=date.desc&limit=30"),a->{body.removeAllViews();card("Recent sessions",a.length()+" records returned",null);for(int i=0;i<a.length();i++){JSONObject n=a.getJSONObject(i);card(val(n,"date","Study session"),val(n,"type","Study")+" / "+val(n,"xp_earned","0")+" XP",null);}},null);}
-    private void account(){shell("Account","Profile and app preferences",true);card(val(profile,"full_name","ilmAI user"),val(profile,"role","Unknown role"),null);card("Subscription",val(profile,"subscription_tier","Unknown")+" / Expires: "+val(profile,"subscription_expires_at","Not specified"),null);card("Class and board",val(profile,"grade_level","Not set")+" / "+val(profile,"board","Not set"),null);add(body,button("Refresh account",this::loadProfile,false));space(body,10);add(body,button("Toggle light / dark theme",()->{boolean dark=bg==0xff111021;getPreferences(0).edit().putBoolean("dark",!dark).apply();colors();account();},false));space(body,10);add(body,button("Sign out",this::signOut,true));space(body,10);card("Monetization setup", "Study-only configuration / production disabled", this::monetization);status("Purchases and ads are not enabled in this alpha. Profile changes and account deletion are not yet native.");}
-    private void monetization(){
-        page="Account";shell("Monetization setup","Study-only configuration",true);
-        card("RevenueCat", "Play package: "+BuildConfig.APPLICATION_ID+". Public SDK key configured in build. Purchases disabled pending Play catalog and backend verification.",null);
-        card("AdMob", "App, banner and rewarded identifiers configured in build. No ad requests are made in this version.",null);
-        card("Shared wallet", "The existing server remains authoritative. No local subscription changes or reward grants.",null);
-        add(body,button("Back to account",this::account,false));
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if(i.getData()!=null&&!api.signedIn())callback(i.getData());}
+    @Override protected void onResume(){super.onResume();active=true;ui.removeCallbacks(poll);ui.post(poll);if(profile!=null)services.resume();}
+    @Override protected void onPause(){active=false;ui.removeCallbacks(poll);services.pause();super.onPause();}
+    @Override protected void onDestroy(){epoch++;dispose();services.close();ui.removeCallbacksAndMessages(null);work.shutdownNow();super.onDestroy();}
+    void dispose(){picked=null;if(release!=null){release.run();release=null;}services.detach();balance=null;balancePending=false;}
+    void theme(){
+        dark=getPreferences(0).getBoolean("night",(getResources().getConfiguration().uiMode&48)==32);
+        bg=dark?0xff101721:0xfff4f6fa;ink=dark?0xfff0f5fc:0xff17223a;
+        muted=dark?0xffb3c3d3:0xff53627a;line=dark?0xff314354:0xffdfe6ef;
+        panel=dark?0xff1c2937:Color.WHITE;accent=dark?0xffacb6ff:0xff4138b9;
+        soft=dark?0xff303458:0xffeaeaff;
+        getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(panel);
+        getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     }
-    private void signOut(){new android.app.AlertDialog.Builder(this).setTitle("Sign out?").setMessage("This signs out only this device. Your account and data will remain intact.").setNegativeButton("Cancel",null).setPositiveButton("Sign out",(d,w)->{profile=null;history=new JSONArray();chatBusy=false;shell("Signing out","Removing the local session",false);run(()->{try{api.logout();}catch(Exception ignored){}return true;},x->loginScreen(),null);}).show();}
-    @Override public void onBackPressed(){if(profile!=null&&!page.equals("Home")){navigate("Home");}else super.onBackPressed();}
+    int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    GradientDrawable shape(int c,int border,int radius){
+        GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(radius));if(border!=0)d.setStroke(dp(1),border);return d;
+    }
+    LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    LinearLayout rowLayout(){LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+    void pad(View v,int x,int y){v.setPadding(dp(x),dp(y),dp(x),dp(y));}
+    void add(LinearLayout host,View v,int gap){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(gap);host.addView(v,p);
+    }
+    void put(View v){add(body,v,12);}
+    void flex(LinearLayout l,View v){l.addView(v,new LinearLayout.LayoutParams(0,-2,1f));}
+    TextView text(String s,int size,int color,boolean bold){
+        TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);
+        t.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));t.setLineSpacing(dp(2),1.08f);return t;
+    }
+    void section(String title){TextView t=text(title,17,ink,true);t.setPadding(0,dp(10),0,0);put(t);}
+    TextView note(String s){TextView t=text(s,15,muted,false);t.setTextIsSelectable(true);put(t);return t;}
+    TextView button(String label,Runnable action,boolean primary){
+        TextView b=text(label,15,primary?Color.WHITE:accent,true);b.setGravity(Gravity.CENTER);
+        b.setMinHeight(dp(50));pad(b,12,12);b.setBackground(shape(primary?0xff4840ca:soft,0,14));
+        b.setOnClickListener(v->safe(action));b.setFocusable(true);return b;
+    }
+    void btn(String label,Runnable action){put(button(label,action,true));}
+    void link(String label,Runnable action){put(button(label,action,false));}
+    void pair(String a,Runnable x,String b,Runnable y){
+        LinearLayout l=rowLayout();flex(l,button(a,x,false));l.addView(new Space(this),dp(9),1);flex(l,button(b,y,false));put(l);
+    }
+    LinearLayout card(String label,String detail,Runnable action){
+        LinearLayout box=col();box.setBackground(shape(panel,line,17));pad(box,17,15);
+        LinearLayout row=rowLayout();flex(row,text(label,17,ink,true));
+        if(action!=null){row.addView(text("  ›",21,accent,true));box.setFocusable(true);box.setOnClickListener(v->safe(action));}
+        add(box,row,0);
+        if(!detail.isEmpty()){TextView t=text(detail,14,muted,false);t.setPadding(0,dp(5),0,0);t.setTextIsSelectable(action==null);add(box,t,0);}
+        put(box);return box;
+    }
+    EditText field(String label,String value,int lines){
+        if(!label.isEmpty())add(body,text(label,13,muted,true),6);
+        EditText t=new EditText(this);t.setTextColor(ink);t.setTextSize(16);t.setText(value);t.setHint(label);
+        t.setHintTextColor(muted);pad(t,13,11);t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        t.setBackground(shape(panel,line,13));t.setSingleLine(lines==1);t.setMinLines(lines);t.setMinHeight(dp(48));put(t);return t;
+    }
+    EditText password(String label){EditText t=field(label,"",1);t.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);return t;}
+    EditText number(String s,int n){EditText t=field(s,""+n,1);t.setInputType(InputType.TYPE_CLASS_NUMBER);return t;}
+    static String val(EditText e){return e.getText().toString().trim();}
+    Spinner select(String name,String[] options,String current){
+        add(body,text(name,13,muted,true),4);
+        Spinner s=new Spinner(this);s.setMinimumHeight(dp(50));s.setBackground(shape(panel,line,12));
+        s.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,options){
+            public View getView(int position,View v,ViewGroup p){TextView t=text(options[position]+"    ▾",16,ink,false);pad(t,12,12);return t;}
+            public View getDropDownView(int position,View v,ViewGroup p){TextView t=text(options[position],16,ink,false);t.setBackgroundColor(panel);pad(t,18,15);return t;}
+        });
+        int i=Arrays.asList(options).indexOf(current);if(i>=0)s.setSelection(i);put(s);return s;
+    }
+    static String choose(Spinner s){return String.valueOf(s.getSelectedItem());}
+    void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
+    void error(Exception e){if(isFinishing()||isDestroyed())return;String m=e.getMessage();if(m==null||m.length()>250||m.contains("https://"))m="Please check your connection and retry.";
+        new AlertDialog.Builder(this).setTitle("Couldn’t finish").setMessage(m).setPositiveButton("OK",null).show();}
+    void safe(Runnable op){try{op.run();}catch(Exception e){error(e);}}
+    void confirm(String title,String message,String verb,Runnable yes){
+        new AlertDialog.Builder(this).setTitle(title).setMessage(message).setNegativeButton("Cancel",null).setPositiveButton(verb,(d,i)->safe(yes)).show();
+    }
+    <T> void task(Task<T> run,Result<T> done){task(run,done,this::error);}
+    <T> void task(Task<T> run,Result<T> done,Consumer<Exception> fail){
+        if(busy){toast("Finishing the current request…");return;}
+        busy=true;int tag=epoch;
+        ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);header.addView(progress,-1,dp(4));
+        work.execute(()->{
+            try{T value=run.start();ui.post(()->{if(!valid(tag))return;busy=false;header.removeView(progress);
+                try{done.use(value);}catch(Exception e){error(e);}});
+            }catch(Exception e){ui.post(()->{if(valid(tag)){busy=false;header.removeView(progress);fail.accept(e);}});}
+        });
+    }
+    boolean valid(int tag){return !isDestroyed()&&!isFinishing()&&epoch==tag;}
+    void push(Runnable screen){stack.push(screen);safe(screen);}
+    void replace(Runnable screen){if(!stack.isEmpty())stack.pop();push(screen);}
+    void root(String name,Runnable screen){tab=name;stack.clear();push(screen);}
+    void back(){if(stack.size()>1){stack.pop();safe(stack.peek());}else if(profile!=null&&!"Home".equals(tab))root("Home",this::home);else finish();}
+    void page(String title,String subtitle){
+        epoch++;dispose();busy=false;
+        LinearLayout base=col();base.setBackgroundColor(bg);
+        if(Build.VERSION.SDK_INT>=30)base.setOnApplyWindowInsetsListener((v,i)->{
+            Insets in=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime()|WindowInsets.Type.displayCutout());
+            v.setPadding(in.left,in.top,in.right,in.bottom);return i;});
+        setContentView(base);
+        header=col();pad(header,20,10);
+        LinearLayout top=rowLayout();
+        if(stack.size()>1){TextView back=button("‹",this::back,false);back.setContentDescription("Back");back.setTextSize(23);top.addView(back,dp(46),dp(46));top.addView(new Space(this),dp(12),1);}
+        TextView logo=text("ilmAI   /   STUDY",12,accent,true);logo.setLetterSpacing(0.13f);flex(top,logo);
+        if(profile!=null){TextView account=button(str(profile,"full_name","A").substring(0,1).toUpperCase(Locale.ROOT),()->push(this::account),false);
+            account.setContentDescription("Your account");top.addView(account,dp(46),dp(46));}
+        add(header,top,4);add(header,text(title,26,ink,true),0);if(!subtitle.isEmpty())add(header,text(subtitle,14,muted,false),2);add(base,header,0);
+        scroll=new ScrollView(this);body=col();pad(body,20,10);scroll.addView(body);
+        base.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        if(profile!=null){
+            LinearLayout nav=rowLayout();nav.setBackgroundColor(panel);pad(nav,6,6);
+            String[] tabs={"Home","Study","Tutor","Explore"};
+            Runnable[] pages={this::home,()->practice.books(false),tools::chat,tools::explore};
+            for(int i=0;i<tabs.length;i++){
+                final int index=i;String dest=tabs[i];boolean selected=tab.equals(dest);
+                TextView b=text(dest,14,selected?accent:muted,selected);b.setMinHeight(dp(49));b.setGravity(Gravity.CENTER);
+                if(selected)b.setBackground(shape(soft,0,14));
+                b.setOnClickListener(v->root(dest,pages[index]));b.setFocusable(true);flex(nav,b);
+            }add(base,nav,0);
+        }
+    }
+    void external(String href){
+        Uri uri=Uri.parse(href.startsWith("/")?BuildConfig.STUDY_URL+href:href);
+        if(!"https".equals(uri.getScheme())||uri.getHost()==null){toast("This resource requires the Study website.");return;}
+        startActivity(new Intent(Intent.ACTION_VIEW,uri));
+    }
+    void createFile(String mime,String name,Consumer<Uri> result){picked=result;startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE,name),73);}
+    void pick(String mime,Consumer<Uri> result){
+        picked=result;startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime),73);
+    }
+    @Override protected void onActivityResult(int rc,int result,Intent data){
+        super.onActivityResult(rc,result,data);Consumer<Uri> cb=picked;picked=null;
+        if(result==RESULT_OK&&data!=null&&data.getData()!=null&&cb!=null&&rc==73)cb.accept(data.getData());
+    }
+
+    void login(){
+        profile=null;owner="";stack.clear();stack.push(this::login);page("Welcome back","Sign in with your ilmAI account");
+        EditText email=field("Email","",1);email.setInputType(33);EditText pass=password("Password");
+        btn("Sign in",()->{
+            String mail=val(email),pw=pass.getText().toString();if(mail.isEmpty()||pw.isEmpty()){toast("Enter your email and password.");return;}
+            task(()->{api.login(mail,pw);return true;},ok->loadProfile());
+        });
+        link("Continue with Google",()->task(api::googleUrl,this::external));
+        pair("Create account",()->push(this::signup),"Reset password",()->push(this::recover));
+        link("Explore offline",()->push(this::offline));
+        pair("Privacy",()->external("/privacy"),"Terms",()->external("/terms"));
+    }
+    void offline(){
+        page("Explore offline","Available on this device without signing in");
+        card("Space Exploration","Travel through the solar system",()->push(()->school.project("space-exploration")));
+        card("Plants","Explore plant life from cells to ecosystems",()->push(()->school.project("plants")));
+        card("Quick maths","Practise ten multiplication questions",()->push(()->school.round(1,0)));
+        card("Open a PDF","Read a document from this device",()->push(vault::publicFiles));
+        card("Write a paper","Start a blank paper and save separate PDFs for students and teachers",()->
+            practice.openPaper(obj("title","Class assessment","timeAllowed",45)));
+    }
+    void signup(){
+        page("Create an account","Join as an independent learner, teacher or parent");
+        EditText name=field("Full name","",1), email=field("Email","",1),pass=password("Password");
+        Spinner type=select("Account",new String[]{"student","teacher","parent"},"student");
+        note("Your Study and Online services share this account. Check the privacy policy and terms before registering.");
+        pair("Privacy",()->external("/privacy"),"Terms",()->external("/terms"));
+        btn("Create account",()->{
+            String n=val(name),e=val(email),p=pass.getText().toString(),r=choose(type);
+            if(n.isEmpty()||!android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches()||p.length()<8){toast("Enter your name, valid email and at least 8 password characters.");return;}
+            task(()->api.register(n,e,p,r),ok->{if(ok)loadProfile();else{login();note("Verify your email, then sign in here.");}});
+        });
+    }
+    void recover(){
+        page("Reset password","Only request a reset for your own account.");
+        EditText mail=field("Email","",1);
+        btn("Send recovery email",()->{String e=val(mail);if(e.isEmpty())return;
+            task(()->{api.recover(e);return true;},ok->{
+                note("Follow the link in the recovery email. If the email includes a code you can enter it here.");
+                EditText code=field("Recovery code","",1),p=password("New password");
+                btn("Update password",()->{String pw=p.getText().toString(),otp=val(code);
+                    if(otp.isEmpty()||pw.length()<8){toast("Enter the code and at least 8 password characters.");return;}
+                    task(()->{api.reset(e,otp,pw);return true;},v->loadProfile());});
+            });});
+    }
+    void callback(Uri uri){
+        page("Signing in","Waiting for Google");
+        task(()->{api.exchange(uri);return true;},ok->loadProfile(),e->{login();error(e);});
+    }
+    void loadProfile(){
+        page("Loading account","Connecting to Study");
+        task(api::profile,p->{
+            profile=p;owner=p.getString("id");balanceText="Checking…";
+            root("Home",this::home);services.identify();
+        },e->{
+            note("Couldn’t fetch your profile. Your saved files on this device are still available.");
+            btn("Retry",this::loadProfile);
+            if(api.signedIn()){owner=api.id();link("Saved reading",()->push(vault::offline));}
+            link("Sign out",this::signOut);error(e);
+        });
+    }
+    void signOut(){
+        if(busy){toast("Wait for your request to finish.");return;}
+        services.close();profile=null;owner="";stack.clear();picked=null;page("Signing out","");
+        task(()->{api.logout();return true;},ok->login());
+    }
+    void refreshBalance(){
+        if(balancePending||profile==null||balance==null||!active)return;
+        int tag=epoch;String uid=owner;balancePending=true;
+        work.execute(()->{
+            String label;
+            try{
+                JSONObject b=api.wallet(false);
+                if(!uid.equals(b.optString("id"))||b.isNull("available"))label="Unavailable";
+                else label=b.optBoolean("frozen")?"Frozen":String.format(Locale.US,"%,d",b.getLong("available"));
+            }catch(Exception e){label="Offline";}
+            final String display=label;
+            ui.post(()->{if(valid(tag)&&balance!=null&&uid.equals(owner)){balancePending=false;balanceText=display;balance.setText(display);}});
+        });
+    }
+    boolean teacher(){return "teacher".equals(profile.optString("role"))||"admin".equals(profile.optString("role"));}
+    String own(){return "user_id=eq."+enc(owner);}
+    String read(String key){return api.store.get(Rules.fileName(owner,key));}
+    void save(String key,String data){try{api.store.put(Rules.fileName(owner,key),data);}catch(Exception e){error(e);}}
+    JSONArray saved(String key){try{return new JSONArray(read(key));}catch(Exception e){return new JSONArray();}}
+    void home(){
+        String name=str(profile,"full_name","Learner").trim().split(" ")[0];
+        page("Hi, "+name,str(profile,"grade_level",profile.optString("role")).replace('_',' ')+"   ·   "+str(profile,"board","Study")+"   ·   "+str(profile,"subscription_tier","Check plan"));
+        LinearLayout hero=col();hero.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff27205c,0xff4a41b9}));((GradientDrawable)hero.getBackground()).setCornerRadius(dp(22));
+        pad(hero,19,18);add(hero,text("SHARED BALANCE",12,0xffe3e3ff,true),3);
+        balance=text(balanceText,31,Color.WHITE,true);add(hero,balance,9);
+        add(hero,text(profile.optInt("streak")+" day streak     ·     "+profile.optInt("xp")+" XP     ·     Level "+profile.optInt("level"),14,Color.WHITE,false),0);
+        hero.setOnClickListener(v->refreshBalance());put(hero);refreshBalance();
+        if("student".equals(profile.optString("role"))&&(!profile.optBoolean("is_profile_complete")||!profile.optBoolean("ai_onboarding_complete")))card("Finish your profile","Choose your class and board",()->push(this::editProfile));
+        if(teacher())card("Test Paper Studio","Choose chapters, edit a paper and export as PDF",()->push(()->practice.books(true)));
+        if("parent".equals(profile.optString("role")))card("Family","Linked students, messages and goals",()->push(school::family));
+        if("university".equals(profile.optString("education_level")))card("University tools","Research, writing and projects",()->push(school::university));
+        section("Start a session");
+        pair("Smart Syllabus",()->push(()->practice.books(false)),"Scan & solve",()->push(tools::scan));
+        pair("AI Tutor",()->push(tools::chat),"My library",()->push(()->vault.library(0,"")));
+        section("Your workspace");
+        card("Planner","Today’s tasks and weekly routine",()->push(tools::planner));
+        card("Revision","Flashcards, notes and saved questions",()->push(tools::revision));
+        card("Progress","Recent learning activity and results",()->push(tools::progress));
+        pair("Notifications",()->push(school::notifications),"All tools",()->root("Explore",tools::explore));
+        services.banner();
+    }
+    void account(){
+        page("Account",str(profile,"full_name","Student"));
+        card(str(profile,"subscription_tier","Unknown")+" plan",str(profile,"subscription_expires_at","Shared with ilmAI Online"),()->push(services::billing));
+        card("Profile",profile.optString("role")+"   ·   "+str(profile,"grade_level","Choose a grade"),()->push(this::editProfile));
+        pair("Refresh profile",this::loadProfile,dark?"Light mode":"Dark mode",()->{getPreferences(0).edit().putBoolean("night",!dark).apply();theme();account();});
+        link("Profile and onboarding on web",()->external("/settings"));
+        link("Ad privacy choices",services::privacy);
+        pair("Privacy policy",()->external("/privacy"),"Terms",()->external("/terms"));
+        link("Sign out",()->confirm("Sign out?","This ends the session on this device.","Sign out",this::signOut));
+        section("Account deletion");
+        note("Deleting your shared account affects Study and Online. An emailed code and a second confirmation are required.");
+        link("Request deletion code",()->confirm("Request a code?","A code will be sent to your verified email.","Send code",()->task(()->api.post("delete-request",obj()),ok->push(this::confirmDelete))));
+    }
+    void confirmDelete(){
+        page("Delete account","Check your email for a six-digit code.");
+        EditText code=field("Code","",1);code.setInputType(2);
+        btn("Review permanent deletion",()->{
+            String otp=val(code);if(!otp.matches("[0-9]{6}")){toast("Enter six digits.");return;}
+            confirm("Permanently delete your account?","Your account and associated study data will be removed. This cannot be undone.","Delete permanently",
+                ()->task(()->api.post("delete-confirm",obj("otp",otp)),ok->{vault.wipe();services.close();api.clear();login();toast("Account deleted.");}));
+        });
+    }
+    void editProfile(){
+        page("Profile","Your changes will also appear on Study web.");
+        EditText name=field("Full name",str(profile,"full_name",""),1),bio=field("About you",str(profile,"bio",""),3);
+        Spinner board=select("Board",new String[]{"Choose","FBISE","BISE_LHR","BISE_KHI","BISE_RWP","BISE_FSD","AKU","CBSE","ICSE","STATE_BOARD_IN","OTHER"},profile.optString("board"));
+        Spinner grade=select("Grade",new String[]{"Choose","GRADE_9","GRADE_10","GRADE_11","GRADE_12","O_LEVEL","A_LEVEL"},profile.optString("grade_level"));
+        boolean independent="student".equals(profile.optString("role"))&&profile.isNull("sponsored_institution_name");
+        boolean university="university".equals(profile.optString("education_level"));
+        Spinner level=independent?select("Study mode",new String[]{"School or college","University"},university?"University":"School or college"):null;
+        EditText program=independent?field("University programme (if applicable)",str(profile,"university_program",""),1):null;
+        EditText semester=independent?field("Semester (university only)",str(profile,"university_semester",""),1):null;
+        if(independent)note("Saving your study mode completes the class selection. Optional AI personalization can be filled in later.");
+        btn("Save profile",()->{
+            if(val(name).isEmpty()){toast("Enter your name.");return;}
+            JSONObject payload=obj("full_name",val(name),"bio",val(bio));
+            if(independent){
+                boolean uni=level.getSelectedItemPosition()==1;
+                if(uni&&(val(program).isEmpty()||val(semester).isEmpty())){toast("Enter both programme and semester.");return;}
+                if(!uni&&(grade.getSelectedItemPosition()==0||board.getSelectedItemPosition()==0)){toast("Select class and board.");return;}
+                String mode=uni?"university":choose(grade).matches("GRADE_1[12]")?"college":"school";
+                try{
+                    payload.put("education_level",mode).put("is_profile_complete",true).put("onboarding_completed",true).put("ai_onboarding_complete",true);
+                    if(uni)payload.put("university_program",val(program)).put("university_semester",val(semester));
+                    else payload.put("grade_level",choose(grade)).put("board",choose(board));
+                }catch(JSONException bad){error(bad);return;}
+            }
+            task(()->api.write("profiles","id=eq."+owner,payload),ok->loadProfile());
+        });
+        link("Complete Study onboarding",()->external("/dashboard"));
+    }
 }
