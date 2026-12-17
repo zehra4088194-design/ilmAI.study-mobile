@@ -78,7 +78,7 @@ final class StudyTools {
         a.pair("Browse all",()->opportunities(false),"Saved",()->opportunities(true));
         a.task(()->{
             JSONArray items=api.rows("opportunities","select=id,type,title,description,deadline,external_url&is_verified=eq.true&order=deadline.asc.nullsfirst&limit=100");
-            JSONArray marks=api.rows("opportunity_bookmarks",a.own()+"&select=opportunity_id,reminder_date");
+            JSONArray marks=api.rows("opportunity_bookmarks","student_id=eq."+enc(a.owner)+"&select=opportunity_id,reminder_date");
             HashSet<String> saved=new HashSet<>();for(int i=0;i<marks.length();i++)saved.add(row(marks,i).optString("opportunity_id"));
             return new Object[]{items,saved};
         },data->{
@@ -100,7 +100,7 @@ final class StudyTools {
         String url=str(item,"external_url","");
         if(url.startsWith("https://"))a.link("Open application website",()->a.external(url));
         String id=item.optString("id");
-        if(saved)a.btn("Remove from saved",()->a.task(()->api.write("opportunity_bookmarks",a.own()+"&opportunity_id=eq."+enc(id),null),ok->{a.toast("Removed from saved");a.back();}));
+        if(saved)a.btn("Remove from saved",()->a.task(()->api.write("opportunity_bookmarks","student_id=eq."+enc(a.owner)+"&opportunity_id=eq."+enc(id),null),ok->{a.toast("Removed from saved");a.back();}));
         else a.btn("Save opportunity",()->a.task(()->api.write("opportunity_bookmarks",null,obj("student_id",a.owner,"opportunity_id",id,"reminder_date",JSONObject.NULL)),ok->{a.toast("Opportunity saved");a.back();}));
     }
     void chat(){
