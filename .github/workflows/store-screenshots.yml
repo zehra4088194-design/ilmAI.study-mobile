@@ -1,0 +1,168 @@
+name: Capture Play Store screenshots
+on:
+  push:
+    branches: ['store-assets/screenshots-v031']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Build unchanged native app
+        run: ./gradlew --no-daemon :app:assembleDebug
+      - name: Capture real Android screens
+        timeout-minutes: 16
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          if test -e /dev/kvm; then sudo chgrp $(id -gn) /dev/kvm && sudo chmod g+rw /dev/kvm; fi
+          sdkmanager 'system-images;android-35;google_apis;x86_64' 'emulator' > /tmp/study-sdk.log
+          if ldd "$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64-headless" | grep -qi 'libpulse.*not found'; then
+            sudo apt-get update -qq && sudo apt-get install -y libpulse0
+          fi
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n study_ci -k 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          df -h .
+          avd_config="$ANDROID_AVD_HOME/study_ci.avd/config.ini"
+          if [ -f "$avd_config" ]; then
+            sed -i -e '/^disk.dataPartition.size/d' -e '/^hw.ramSize/d' "$avd_config"
+            printf 'disk.dataPartition.size=2048M\nhw.ramSize=2048\n' >> "$avd_config"
+          fi
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          ready=false
+          trap 'adb emu kill || true' EXIT
+          for gpu in swiftshader software off; do
+            "$ANDROID_HOME/emulator/emulator" -avd study_ci -no-window -no-snapshot -no-audio -no-boot-anim -gpu "$gpu" -partition-size 2048 -camera-back none -camera-front none > /tmp/study-emulator.log 2>&1 &
+            pid=$!
+            for i in $(seq 1 85); do
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              if timeout 6 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then ready=true; break; fi
+              sleep 2
+            done
+            if [ "$ready" = true ]; then break; fi
+            tail -80 /tmp/study-emulator.log
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" || true
+          done
+          [ "$ready" = true ] || exit 1
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+          cat > /tmp/store_capture.py <<'PY'
+          import subprocess as sp, time, re, pathlib, xml.etree.ElementTree as ET
+          P = pathlib.Path('store-screenshots')
+          def adb(*args, timeout=30, check=True):
+              return sp.run(['adb',*args],capture_output=True,timeout=timeout,check=check).stdout
+          def shell(*args): return adb('shell',*args)
+          def dump():
+              for _ in range(3):
+                  try:
+                      shell('uiautomator','dump','/sdcard/store-window.xml')
+                      return ET.fromstring(shell('cat','/sdcard/store-window.xml'))
+                  except Exception:
+                      time.sleep(1)
+              return ET.Element('empty')
+          def click(text, scroll=False):
+              for _ in range(5):
+                  root=dump()
+                  # Dismiss a system launcher ANR popup, if the emulator displays one.
+                  if any("isn't responding" in e.get('text','') for e in root.iter('node')):
+                      for e in root.iter('node'):
+                          if e.get('text') in ('Close app','OK','Wait'):
+                              nums=list(map(int,re.findall(r'\d+',e.get('bounds',''))))
+                              if len(nums)==4: shell('input','tap',str((nums[0]+nums[2])//2),str((nums[1]+nums[3])//2)); time.sleep(2); break
+                      continue
+                  for e in root.iter('node'):
+                      if e.get('text')==text or e.get('content-desc')==text:
+                          nums=list(map(int,re.findall(r'\d+',e.get('bounds',''))))
+                          if len(nums)==4 and nums[2]>nums[0] and nums[3]>nums[1]:
+                              shell('input','tap',str((nums[0]+nums[2])//2),str((nums[1]+nums[3])//2));time.sleep(1.4);return True
+                  if scroll:
+                      sz=shell('wm','size').decode().splitlines()[-1].split(':')[-1].strip().split('x')
+                      w,h=map(int,sz)
+                      shell('input','swipe',str(w//2),str(h*4//5),str(w//2),str(h//3),'450')
+                  time.sleep(0.5)
+              print('Missing visible label:',text,flush=True)
+              return False
+          def has(text): return any(text==n.get('text') for n in dump().iter('node'))
+          def snap(group, name, expected=None, settle=0.8):
+              time.sleep(settle)
+              root=dump()
+              if any("isn't responding" in n.get('text','') for n in root.iter('node')):
+                  click('Close app')
+                  root=dump()
+              if expected and not any(n.get('text')==expected for n in root.iter('node')):
+                  print('Skipped unexpected screen',group,name,flush=True); return
+              out=P/group/(name+'.png');out.parent.mkdir(parents=True,exist_ok=True)
+              out.write_bytes(adb('exec-out','screencap','-p'));print('Saved',out,flush=True)
+          def start():
+              shell('am','force-stop','study.ilmai.mobile')
+              shell('am','start','-W','-n','study.ilmai.mobile/.MainActivity');time.sleep(2)
+              # Force-close the Pixel launcher if it has an emulator-only dialog.
+              for _ in range(2):
+                  root=dump()
+                  if not any("isn't responding" in n.get('text','') for n in root.iter('node')):break
+                  for n in root.iter('node'):
+                      if n.get('text')=='Close app':
+                          v=list(map(int,re.findall(r'\d+',n.get('bounds',''))))
+                          if len(v)==4:shell('input','tap',str((v[0]+v[2])//2),str((v[1]+v[3])//2));time.sleep(2);break
+          def back():
+              shell('input','keyevent','4');time.sleep(1)
+          def run(group,size,density,projects=True):
+              shell('wm','size',size);shell('wm','density',str(density));time.sleep(2);start()
+              snap(group,'01-sign-in','Welcome back')
+              if not click('Explore offline',True): return
+              snap(group,'02-offline-explore','Explore offline')
+              if click('Quick maths',True):
+                  snap(group,'03-quick-maths','Quick maths');back()
+              if click('Write a paper',True):
+                  snap(group,'04-paper-editor','Paper editor')
+                  if group=='phone' and click('Add a question',True):
+                      snap(group,'05-add-question','Add question');back()
+                  back()
+              if projects:
+                  # Restart navigation so paper scroll position cannot affect projects.
+                  start()
+                  if click('Explore offline',True):
+                      if click('Space Exploration',True):
+                          snap(group,'06-space-exploration','Space Exploration',settle=7);back()
+                      if click('Plants',True):
+                          snap(group,'07-plants','Plants',settle=7);back()
+          shell('settings','put','global','show_first_crash_dialog','0')
+          shell('settings','put','secure','anr_show_background','0')
+          shell('shell' if False else 'am','force-stop','com.google.android.apps.nexuslauncher')
+          shell('settings','put','system','screen_brightness','200')
+          try:
+              shell('cmd','uimode','night','no')
+          except Exception: pass
+          run('phone','1080x1920',360)
+          run('tablet-7','1080x1920',240,False)
+          run('tablet-10','1440x2560',240,False)
+          shell('wm','size','reset');shell('wm','density','reset')
+          assert len(list(P.glob('phone/*.png')))>=2, 'Need at least two usable phone captures'
+          
+          PY
+          python3 /tmp/store_capture.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: play-store-screenshots-v031
+          path: store-screenshots/
+          if-no-files-found: error
+          retention-days: 7
