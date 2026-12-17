@@ -38,6 +38,12 @@ public class RulesTest {
         assertTrue(Rules.supports("study.ilmai.mobile","auth","/callback"));
         assertNotEquals(Rules.fileName(ID,"tutor"),Rules.fileName("other","tutor"));
     }
+    @Test public void moduleSearch(){
+        assertTrue(Rules.matchesQuery("Age Counter - Calculate your age", "AGE counter"));
+        assertTrue(Rules.matchesQuery("Space Exploration Plants", "  space   plants "));
+        assertTrue(Rules.matchesQuery("Study planner",""));
+        assertFalse(Rules.matchesQuery("AI tutor","teacher paper"));
+    }
     @Test public void progress(){
         assertEquals(0,Rules.percent(0,0));assertEquals(75,Rules.percent(3,4));
         assertEquals(90,Rules.interval(60,true));assertEquals(0,Rules.interval(1,false));

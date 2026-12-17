@@ -1,4 +1,4 @@
-# ilmAI.study-mobile · Android 0.3.1
+# ilmAI.study-mobile · Android 0.3.2
 
 Android Studio project for **ilmai.study**. Package **study.ilmai.mobile**. Java 17, Android 8 and later (API 26+), compile and target API 36. This is a development build. It uses the Study account, data policies and shared token wallet. It ships with purchases and ads off.
 
@@ -35,3 +35,11 @@ The draft mobile API adapters live under **backend/** in this repository. Androi
 ## Checks before release
 
 Run the Native Study Android workflow and inspect the APK, unit test results, lint report and emulator checks. On a physical test phone verify Google login, cancellation, session restart, role changes, disabled topics, class joins and grades, Urdu PDFs, offline reads, one AI debit, wallet changes from Online, deletion with a disposable user and account separation. Check SDK consent, ads, checkout and restore only in a controlled test configuration. Confirm app identity and signing certificate before distribution.
+
+## 0.3.2 refinement
+
+- The native interface uses the existing launcher branding, improved spacing, touch feedback, and a centred readable layout on wide displays. Explore has searchable role-aware modules. Teacher/parent/student shortcuts route to role-appropriate tools; the backend remains authoritative.
+- The offline and signed-in manual-paper workspace can save one local draft per account (separate from the offline guest draft). An explicit Start new action replaces that draft after confirmation. Student PDF and answer-key export stay separate. Approved generated papers are still revalidated by the server before export.
+- Practice answers are saved when navigating away. The home balance uses a dedicated non-overlapping read worker so slow wallet reads do not queue ahead of user actions.
+- Interactive lessons now offer a native reading overview before opening the 3D renderer. If the Android WebView renderer exits or the main document does not load, the app returns to the native lesson instead of exiting. Hardware/graphics compatibility still needs real-device testing.
+- Production purchases and ads remain off until actual Google Play products, server-side wallet/entitlement verification and real consent/reward testing are ready.

@@ -1,6 +1,7 @@
 package study.ilmai.mobile;
 
 import android.widget.TextView;
+import android.widget.EditText;
 import android.view.View;
 import android.view.ViewGroup;
 import androidx.test.core.app.ActivityScenario;
@@ -21,6 +22,44 @@ public class StudySmokeTest {
             TextView x=find(g.getChildAt(i),text);if(x!=null)return x;}}
         return null;
     }
+    private EditText field(View v,String hint){
+        if(v instanceof EditText&&hint.contentEquals(((EditText)v).getHint()))return (EditText)v;
+        if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){EditText e=field(g.getChildAt(i),hint);if(e!=null)return e;}}
+        return null;
+    }
+    @Test public void manualDraftAndSearch(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->{
+                String guestKey=a.practice.manualKey();a.api.store.remove(guestKey);
+                a.practice.manualPaper();
+                field(a.body,"Paper title").setText("Biology practice");
+                find(a.body,"Add a question").performClick();
+                field(a.body,"Question and parts").setText("Explain photosynthesis");
+                field(a.body,"Teacher answer only").setText("Plants make sugars using light.");
+                find(a.body,"Save question").performClick();
+                assertNotNull(find(a.body,"1. Explain photosynthesis"));
+                assertNotNull(find(a.body,"Student PDF"));
+                a.back();a.practice.manualPaper();
+                assertEquals("Biology practice",field(a.body,"Paper title").getText().toString());
+                assertNotNull(find(a.body,"1. Explain photosynthesis"));
+                a.back();a.api.store.remove(guestKey);
+                a.owner="00000000-0000-4000-8000-000000000001";
+                a.profile=obj("id",a.owner,"full_name","Demo","role","student");
+                assertNotEquals(guestKey,a.practice.manualKey());
+                a.root("Explore",a.tools::explore);
+                assertNull(find(a.body,"Test Paper Studio"));
+                assertNotNull(find(a.body,"Practice and full tests"));
+                field(a.body,"Search tools and modules").setText("AGE counter");
+                assertNotNull(find(a.body,"Age Counter"));
+                assertNull(find(a.body,"Practice and full tests"));
+                field(a.body,"Search tools and modules").setText("zzz-invalid");
+                assertNotNull(find(a.body,"No tools match your search."));
+                a.push(()->a.school.project("plants"));
+                assertNotNull(find(a.body,"Open interactive 3D"));
+                assertNotNull(find(a.body,"Roots"));
+            });
+        }
+    }
     @Test public void accountNavigation(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(a->{
@@ -40,6 +79,7 @@ public class StudySmokeTest {
     @Test public void offlinePaperEditor(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(a->{
+                a.api.store.remove(a.practice.manualKey());
                 find(a.body,"Explore offline").performClick();
                 assertNotNull(find(a.body,"Plants"));
                 assertNotNull(find(a.body,"Space Exploration"));
@@ -47,7 +87,7 @@ public class StudySmokeTest {
                 assertNull(find(a.body,"Assign original to my class"));
                 find(a.body,"Add a question").performClick();
                 assertNotNull(find(a.body,"Teacher answer only"));
-                a.back();a.back();assertNotNull(find(a.header,"Explore offline"));
+                a.back();a.back();assertNotNull(find(a.header,"Explore offline"));a.api.store.remove(a.practice.manualKey());
             });
         }
     }

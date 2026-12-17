@@ -208,15 +208,21 @@ final class Practice {
             }else answers.put(qid,a.field("Your answer",str(draft,qid,""),3));
             a.link("Bookmark for revision",()->a.tools.bookmark(text));
         }
+        final String draftOwner=a.owner;
+        Runnable persistAttempt=()->{
+            if(draftOwner.isEmpty()||id.isEmpty())return;
+            try{api.store.put(Rules.fileName(draftOwner,"draft"),obj("id",id,"answers",collect(answers)).toString());api.store.put(Rules.fileName(draftOwner,"pending"),id);}catch(Exception ignored){}
+        };
+        a.release=persistAttempt;
         a.link("Save and finish later",()->{
-            a.save("draft",obj("id",id,"answers",collect(answers)).toString());a.save("pending",id);
+            persistAttempt.run();
             a.replace(this::results);
         });
         a.btn("Submit for checking",()->{
             JSONObject selected=collect(answers);
             a.confirm("Submit this attempt?","Written answers can be compared to the model answer after submission.","Submit",()->
                 a.task(()->api.post("syllabus",obj("action","submit","attemptId",id,"answers",selected)),r->{
-                    JSONObject result=r.getJSONObject("result");a.save("pending","");a.save("draft","");
+                    JSONObject result=r.getJSONObject("result");a.release=null;a.save("pending","");a.save("draft","");
                     JSONObject record=obj("selection",matching("selection",id),"time",new Date().toString(),"score",result.optInt("score"),"total",result.optInt("total"),"count",questions.length());
                     JSONArray old=a.saved("results"),next=new JSONArray().put(record);for(int i=0;i<Math.min(old.length(),99);i++)next.put(old.opt(i));a.save("results",next.toString());
                     a.replace(()->review(result,questions,selected));
@@ -262,6 +268,49 @@ final class Practice {
             this.type=type;this.q=q;this.options=options;this.key=key;this.marks=marks;
         }
     }
+    String manualKey(){
+        String owner=api.id();
+        if(owner.isEmpty())owner=a.owner.isEmpty()?"guest":a.owner;
+        return Rules.fileName(owner,"manual-paper");
+    }
+    boolean hasManualDraft(){return api.store.get(manualKey())!=null;}
+    static JSONObject newManualPaper(){return obj("title","Class assessment","timeAllowed",45,"institutionName","");}
+    static JSONArray encodeItems(List<Item> items){
+        JSONArray data=new JSONArray();
+        for(Item x:items)data.put(obj("type",x.type,"question",x.q,"options",new JSONArray(Arrays.asList(x.options)),"answer",x.key,"marks",x.marks));
+        return data;
+    }
+    static ArrayList<Item> decodeItems(JSONArray data){
+        ArrayList<Item> items=new ArrayList<>();
+        for(int i=0;i<Math.min(100,data.length());i++){
+            JSONObject r=row(data,i);JSONArray options=array(r,"options");
+            String[] choices=new String[Math.min(8,options.length())];for(int j=0;j<choices.length;j++)choices[j]=options.optString(j);
+            String question=str(r,"question","");int marks=r.optInt("marks",0);
+            if(question.isEmpty()||marks<1||marks>100)continue;
+            items.add(new Item(str(r,"type","Custom"),question,choices,str(r,"answer",""),marks));
+        }
+        return items;
+    }
+    void persistManual(String key,JSONObject paper,List<Item> items)throws Exception{
+        if(key==null)return;
+        JSONObject snapshot=obj("version",1,"paper",obj("title",str(paper,"title","Class assessment"),"timeAllowed",paper.optInt("timeAllowed",45),"institutionName",str(paper,"institutionName","")),"questions",encodeItems(items));
+        String raw=snapshot.toString();if(raw.length()>1_000_000)throw new IOException("This draft is too large. Shorten the questions.");
+        api.store.put(key,raw);
+    }
+    void manualPaper(){
+        String key=manualKey();String raw=api.store.get(key);
+        JSONObject paper=newManualPaper();ArrayList<Item> items=new ArrayList<>();
+        if(raw!=null)try{
+            JSONObject saved=new JSONObject(raw);
+            if(saved.optInt("version")==1){
+                JSONObject p=saved.getJSONObject("paper");
+                paper=obj("title",str(p,"title","Class assessment"),"timeAllowed",Math.max(1,Math.min(480,p.optInt("timeAllowed",45))),"institutionName",str(p,"institutionName",""));
+                items=decodeItems(array(saved,"questions"));
+            }
+        }catch(JSONException e){a.toast("The existing draft could not be read. A new paper can be started.");}
+        final JSONObject selected=paper;final ArrayList<Item> questions=items;
+        a.push(()->display(selected,questions,key));
+    }
     void openPaper(JSONObject paper){
         ArrayList<Item> items=new ArrayList<>();
         String[] sections={"mcqs","shortQuestions","longQuestions","numericalQuestions","letterQuestions","vocabQuestions","grammarQuestions","extraQuestions"};
@@ -276,9 +325,11 @@ final class Practice {
         }
         a.push(()->display(paper,items));
     }
-    void display(JSONObject paper,ArrayList<Item> items){
-        boolean online=paper.has("testId")&&a.profile!=null;
-        a.page("Paper editor",online?"Edits apply to this export. The original stays in history.":"Save your work as a PDF before leaving.");
+    void display(JSONObject paper,ArrayList<Item> items){display(paper,items,null);}
+    void display(JSONObject paper,ArrayList<Item> items,String draftKey){
+        boolean online=!paper.optString("testId").isEmpty()&&a.profile!=null;
+        boolean manual=draftKey!=null;
+        a.page("Paper editor",online?"Edits apply to this export. The original stays in history.":manual?"Local draft · your questions stay on this device.":"Save your work as a PDF before leaving.");
         EditText title=a.field("Paper title",str(paper,"title","Assessment"),1);
         EditText minutes=a.number("Time in minutes",paper.optInt("timeAllowed",45));
         EditText institute=a.field("Institution (optional)",str(paper,"institutionName",""),1);
@@ -288,17 +339,25 @@ final class Practice {
         Runnable keep=()->{
             int time=Rules.count(val(minutes),480);
             if(time==0)throw new IllegalArgumentException("Enter a duration greater than zero.");
+            if(val(title).isEmpty())throw new IllegalArgumentException("Enter a paper title.");
             try{paper.put("title",val(title)).put("timeAllowed",time).put("institutionName",val(institute));}
             catch(JSONException e){throw new IllegalArgumentException(e);}
         };
+        if(manual){
+            Runnable save=()->{keep.run();try{persistManual(draftKey,paper,items);}catch(Exception e){throw new IllegalStateException("Unable to save this draft.",e);}};
+            a.release=()->{try{save.run();}catch(Exception ignored){}};
+            a.pair("Save draft",()->{save.run();a.toast("Draft saved on this device");},"Start new",()->a.confirm("Start a new paper?","This replaces your current local paper draft.","Start new",()->{
+                a.release=null;api.store.remove(draftKey);a.replace(()->display(newManualPaper(),new ArrayList<>(),draftKey));
+            }));
+        }
         for(int i=0;i<items.size();i++){
             final int index=i;Item x=items.get(i);
             a.card((i+1)+". "+x.q,x.type+"   ·   "+x.marks+" marks   ·   Edit",()->{
-                keep.run();a.push(()->modify(x,items,index,paper));
+                keep.run();a.push(()->modify(x,items,index,paper,draftKey));
             });
         }
-        a.link("Add a question",()->{keep.run();a.push(()->modify(new Item("Custom","",new String[0],"",3),items,-1,paper));});
-        if(!items.isEmpty())a.pair("Student PDF",()->{keep.run();export(paper,items,false);},"Answer key",()->{keep.run();a.confirm("Teacher copy","This PDF contains the answers. Keep it separate from student copies.","Save key",()->export(paper,items,true));});
+        a.link("Add a question",()->{keep.run();if(items.size()>=100){a.toast("Maximum 100 questions per paper.");return;}a.push(()->modify(new Item("Custom","",new String[0],"",3),items,-1,paper,draftKey));});
+        if(!items.isEmpty())a.pair("Student PDF",()->{keep.run();export(paper,items,false,manual);},"Answer key",()->{keep.run();a.confirm("Teacher copy","This PDF contains the answers. Keep it separate from student copies.","Save key",()->export(paper,items,true,manual));});
     }
     void share(JSONObject paper){
         a.page("Assign original","Unsaved export edits are excluded. The server checks the approved questions again.");
@@ -313,26 +372,27 @@ final class Practice {
             }
         });
     }
-    void modify(Item x,ArrayList<Item> items,int index,JSONObject paper){
+    void modify(Item x,ArrayList<Item> items,int index,JSONObject paper,String draftKey){
         a.page(index<0?"Add question":"Edit question","Use a separate line for each part.");
         EditText question=a.field("Question and parts",x.q,4),options=a.field("Options, one per line (optional)",String.join("\n",x.options),3);
         EditText answer=a.field("Teacher answer only",x.key,3),marks=a.number("Marks",x.marks);
-        Runnable done=()->{a.stack.pop();a.replace(()->display(paper,items));};
+        Runnable done=()->{if(draftKey!=null)try{persistManual(draftKey,paper,items);}catch(Exception e){a.error(e);return;}a.stack.pop();a.replace(()->display(paper,items,draftKey));};
         a.btn("Save question",()->{
             int n=Rules.count(val(marks),100);if(val(question).isEmpty()||n==0){a.toast("Add text and marks.");return;}
             String[] opts=val(options).isEmpty()?new String[0]:val(options).split("\n");
             if(opts.length==1||opts.length>8){a.toast("Use 2–8 options or leave them blank.");return;}
+            if(val(question).length()>12000||val(answer).length()>12000||val(options).length()>12000){a.toast("Keep each question, options and answer under 12,000 characters.");return;}
             x.marks=n;x.q=val(question);x.key=val(answer);x.options=opts;if(index<0)items.add(x);done.run();
         });
-        if(index>=0)a.link("Remove question",()->a.confirm("Remove question?","The original saved paper will stay unchanged.","Remove",()->{items.remove(index);done.run();}));
+        if(index>=0)a.link("Remove question",()->a.confirm("Remove question?",draftKey==null?"The original approved paper will stay unchanged.":"This removes the question from your local paper.","Remove",()->{items.remove(index);done.run();}));
     }
-    void export(JSONObject paper,ArrayList<Item> items,boolean key){
+    void export(JSONObject paper,ArrayList<Item> items,boolean key,boolean manual){
         String name=key?"Teacher-key.pdf":"Student-paper.pdf";
         a.createFile("application/pdf",name,uri->{
             String id=paper.optString("testId");
             a.task(()->{
-                if(a.profile!=null||!id.isEmpty()){
-                    if(id.isEmpty())throw new IOException("Reload the saved paper before exporting.");
+                if(!manual){
+                    if(id.isEmpty())throw new IOException("Reload the approved paper before exporting.");
                     api.get("paper?id="+enc(id)); // Revalidate the approved original before either export.
                 }
                 try(OutputStream out=a.getContentResolver().openOutputStream(uri,"wt")){

@@ -37,15 +37,15 @@ final class StudyApi {
     }
     static JSONObject row(JSONArray a,int i){JSONObject x=a.optJSONObject(i);return x==null?new JSONObject():x;}
     static JSONArray array(JSONObject o,String k){JSONArray a=o==null?null:o.optJSONArray(k);return a==null?new JSONArray():a;}
-    String id(){return session==null?"":str(session.optJSONObject("user"),"id","");}
+    String id(){JSONObject current=session;return current==null?"":str(current.optJSONObject("user"),"id","");}
     boolean signedIn(){return !id().isEmpty();}
-    private void save(JSONObject s)throws Exception{
-        if(s.optString("access_token").isEmpty()||s.optString("refresh_token").isEmpty()||s.optJSONObject("user")==null)
+    private synchronized void save(JSONObject s)throws Exception{
+        if(s.optString("access_token").isEmpty()||s.optString("refresh_token").isEmpty()||s.optJSONObject("user")==null||str(s.optJSONObject("user"),"id","").isEmpty())
             throw new IOException("Please check your email to complete sign-in.");
         if(!s.has("expires_at"))s.put("expires_at",System.currentTimeMillis()/1000+s.optLong("expires_in",3600));
         store.put("session",s.toString());session=s;
     }
-    private String token()throws Exception {
+    private synchronized String token()throws Exception {
         if(!signedIn())throw new IOException("Sign in again.");
         if(session.optLong("expires_at",0)<System.currentTimeMillis()/1000+75){
             String owner=id();
@@ -93,13 +93,13 @@ final class StudyApi {
     private JSONObject auth(String action,JSONObject data)throws Exception{
         String raw=call(AUTH+action,"POST",data,null);return raw.isEmpty()?new JSONObject():new JSONObject(raw);
     }
-    void login(String email,String pass)throws Exception{save(auth("token?grant_type=password",obj("email",email,"password",pass)));}
-    boolean register(String name,String email,String pass,String role)throws Exception{
+    synchronized void login(String email,String pass)throws Exception{save(auth("token?grant_type=password",obj("email",email,"password",pass)));}
+    synchronized boolean register(String name,String email,String pass,String role)throws Exception{
         JSONObject r=auth("signup",obj("email",email,"password",pass,"data",obj("full_name",name,"role",role)));
         if(!r.has("access_token"))return false;save(r);return true;
     }
     void recover(String email)throws Exception{auth("recover?redirect_to="+enc(BuildConfig.STUDY_URL+"/reset-password"),obj("email",email));}
-    void reset(String email,String code,String password)throws Exception{
+    synchronized void reset(String email,String code,String password)throws Exception{
         JSONObject s=auth("verify",obj("email",email,"token",code,"type","recovery"));
         call(AUTH+"user","PUT",obj("password",password),s.getString("access_token"));save(s);
     }
@@ -111,7 +111,7 @@ final class StudyApi {
         store.put("pkce",obj("verifier",v,"time",System.currentTimeMillis()).toString());
         return AUTH+"authorize?provider=google&redirect_to="+enc(REDIRECT)+"&code_challenge="+enc(challenge)+"&code_challenge_method=s256";
     }
-    void exchange(Uri uri)throws Exception{
+    synchronized void exchange(Uri uri)throws Exception{
         if(!Rules.supports(uri.getScheme(),uri.getHost(),uri.getPath())||signedIn())throw new IOException("Invalid sign-in redirect.");
         String code=uri.getQueryParameter("code"),raw=store.get("pkce");store.remove("pkce");
         if(raw==null||code==null)throw new IOException("Sign-in was cancelled or expired.");
@@ -119,8 +119,8 @@ final class StudyApi {
         if(age<0||age>600000)throw new IOException("Sign-in expired.");
         save(auth("token?grant_type=pkce",obj("auth_code",code,"code_verifier",p.getString("verifier"))));
     }
-    void clear(){store.remove("session");store.remove("pkce");session=null;}
-    void logout(){try{call(AUTH+"logout?scope=local","POST",null,token());}catch(Exception ignored){}finally{clear();}}
+    synchronized void clear(){store.remove("session");store.remove("pkce");session=null;}
+    synchronized void logout(){try{call(AUTH+"logout?scope=local","POST",null,token());}catch(Exception ignored){}finally{clear();}}
     JSONArray rows(String table,String query)throws Exception{return new JSONArray(call(REST+table+"?"+query,"GET",null,token()));}
     JSONObject write(String table,String filter,JSONObject fields)throws Exception{
         String url=REST+table;
