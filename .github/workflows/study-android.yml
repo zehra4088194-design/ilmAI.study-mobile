@@ -22,7 +22,7 @@ jobs:
           docker run -d --name rewards-check -e POSTGRES_PASSWORD=ci-only postgres:17
           trap 'docker rm -f rewards-check >/dev/null 2>&1' EXIT
           for i in $(seq 1 60); do docker exec rewards-check pg_isready -U postgres && break; sleep 1; done
-          cat backend/database/review/rewards-fixture.sql backend/database/review/study-paper-rewards.sql backend/database/review/rewards-check.sql | docker exec -i rewards-check psql -U postgres -v ON_ERROR_STOP=1
+          cat backend/database/review/rewards-fixture.sql backend/database/review/study-paper-rewards.sql backend/database/review/rewards-check.sql backend/database/review/avatar-fixture.sql backend/database/review/study-avatar.sql backend/database/review/avatar-check.sql | docker exec -i rewards-check psql -U postgres -v ON_ERROR_STOP=1
   api-check:
     runs-on: ubuntu-latest
     timeout-minutes: 22

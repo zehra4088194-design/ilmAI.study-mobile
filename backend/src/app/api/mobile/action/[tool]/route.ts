@@ -8,6 +8,13 @@ export const maxDuration=120;
 
 // Fixed handler map. No URLs, account IDs or service credentials are delegated by this dispatcher.
 const handlers:Record<string,(r: NextRequest)=>Promise<Response>>={
+  'POST career': async r => (await import('@/app/api/career/generate/route')).POST(r),
+  'POST live-manage': async r => (await import('@/lib/supabase/mobile-live')).manageLiveClass(r),
+  'POST live-token': async r => (await import('@/app/api/live-class/token/route')).POST(r),
+  'POST live-chat': async r => (await import('@/app/api/live-class/chat/route')).POST(r),
+  'POST live-hand': async r => (await import('@/app/api/live-class/hand/route')).POST(r),
+  'POST live-grant': async r => (await import('@/app/api/live-class/hand-grant/route')).POST(r),
+  'POST live-attendance': async r => (await import('@/app/api/live-class/attendance/route')).POST(r),
   'POST generate': async r => {
     const {generateMobilePaper}=await import('@/lib/supabase/mobile-paper');
     return generateMobilePaper(r);
