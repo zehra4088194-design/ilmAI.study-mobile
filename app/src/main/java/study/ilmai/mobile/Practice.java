@@ -210,12 +210,12 @@ final class Practice {
         }
         final String draftOwner=a.owner;
         Runnable persistAttempt=()->{
-            if(draftOwner.isEmpty()||id.isEmpty())return;
-            try{api.store.put(Rules.fileName(draftOwner,"draft"),obj("id",id,"answers",collect(answers)).toString());api.store.put(Rules.fileName(draftOwner,"pending"),id);}catch(Exception ignored){}
+            if(draftOwner.isEmpty()||id.isEmpty())throw new IllegalStateException("Cannot identify the practice session.");
+            try{api.store.put(Rules.fileName(draftOwner,"draft"),obj("id",id,"answers",collect(answers)).toString());api.store.put(Rules.fileName(draftOwner,"pending"),id);}catch(Exception e){throw new IllegalStateException("Draft could not be saved. Check device storage.",e);}
         };
-        a.release=persistAttempt;
+        a.release=()->{try{persistAttempt.run();}catch(Exception e){if(!a.isDestroyed())a.toast("Practice draft could not be saved.");}};
         a.link("Save and finish later",()->{
-            persistAttempt.run();
+            persistAttempt.run();a.release=null;
             a.replace(this::results);
         });
         a.btn("Submit for checking",()->{
@@ -376,15 +376,21 @@ final class Practice {
         a.page(index<0?"Add question":"Edit question","Use a separate line for each part.");
         EditText question=a.field("Question and parts",x.q,4),options=a.field("Options, one per line (optional)",String.join("\n",x.options),3);
         EditText answer=a.field("Teacher answer only",x.key,3),marks=a.number("Marks",x.marks);
-        Runnable done=()->{if(draftKey!=null)try{persistManual(draftKey,paper,items);}catch(Exception e){a.error(e);return;}a.stack.pop();a.replace(()->display(paper,items,draftKey));};
+        java.util.function.Consumer<ArrayList<Item>> done=updated->{
+            if(draftKey!=null)try{persistManual(draftKey,paper,updated);}catch(Exception e){a.error(e);return;}
+            items.clear();items.addAll(updated);a.stack.pop();a.replace(()->display(paper,items,draftKey));
+        };
         a.btn("Save question",()->{
             int n=Rules.count(val(marks),100);if(val(question).isEmpty()||n==0){a.toast("Add text and marks.");return;}
             String[] opts=val(options).isEmpty()?new String[0]:val(options).split("\n");
             if(opts.length==1||opts.length>8){a.toast("Use 2–8 options or leave them blank.");return;}
             if(val(question).length()>12000||val(answer).length()>12000||val(options).length()>12000){a.toast("Keep each question, options and answer under 12,000 characters.");return;}
-            x.marks=n;x.q=val(question);x.key=val(answer);x.options=opts;if(index<0)items.add(x);done.run();
+            ArrayList<Item> updated=new ArrayList<>(items);
+            Item change=new Item(x.type,val(question),opts,val(answer),n);
+            if(index<0)updated.add(change);else updated.set(index,change);
+            done.accept(updated);
         });
-        if(index>=0)a.link("Remove question",()->a.confirm("Remove question?",draftKey==null?"The original approved paper will stay unchanged.":"This removes the question from your local paper.","Remove",()->{items.remove(index);done.run();}));
+        if(index>=0)a.link("Remove question",()->a.confirm("Remove question?",draftKey==null?"The original approved paper will stay unchanged.":"This removes the question from your local paper.","Remove",()->{ArrayList<Item> updated=new ArrayList<>(items);updated.remove(index);done.accept(updated);}));
     }
     void export(JSONObject paper,ArrayList<Item> items,boolean key,boolean manual){
         String name=key?"Teacher-key.pdf":"Student-paper.pdf";

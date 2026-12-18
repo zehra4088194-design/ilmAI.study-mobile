@@ -41,6 +41,7 @@ final class Classroom {
         }else{
             a.link("My attendance",()->a.push(()->a.school.list("Attendance","class_attendance",where+"&student_id=eq."+enc(a.owner)+"&select=session_date,status&order=session_date.desc","session_date","status")));
         }
+        a.link("Live classes",()->a.push(()->new LiveClasses(a).list(id)));
         a.section("Assignments");
         a.task(()->a.api.rows("class_assignments",where+"&select=id,title,description,due_date,max_marks&order=created_at.desc&limit=100"),items->{
             if(items.length()==0)a.note("No assignments yet.");

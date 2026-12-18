@@ -44,6 +44,10 @@ public class RulesTest {
         assertTrue(Rules.matchesQuery("Study planner",""));
         assertFalse(Rules.matchesQuery("AI tutor","teacher paper"));
     }
+    @Test public void liveSessionLinks(){
+        assertEquals("/live-class/"+ID,Rules.sessionPath(ID));
+        for(String bad:new String[]{null,"",ID+"/link","../dashboard","https://example.org","?token=abc"})assertNull(Rules.sessionPath(bad));
+    }
     @Test public void progress(){
         assertEquals(0,Rules.percent(0,0));assertEquals(75,Rules.percent(3,4));
         assertEquals(90,Rules.interval(60,true));assertEquals(0,Rules.interval(1,false));

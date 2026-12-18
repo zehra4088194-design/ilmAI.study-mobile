@@ -60,6 +60,47 @@ public class StudySmokeTest {
             });
         }
     }
+    @Test public void careerAndAvatar(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->{
+                a.owner="00000000-0000-4000-8000-000000000001";
+                a.profile=obj("id",a.owner,"full_name","Learner","role","student");
+                a.root("Explore",a.tools::explore);
+                assertNotNull(find(a.body,"Career Counselor"));assertNotNull(find(a.body,"Avatar customizer"));
+                assertNotNull(find(a.body,"Live classes"));
+                assertEquals(2,Career.interests("Maths, Maths، Biology").length());
+                Career c=new Career(a);
+                a.push(()->c.edit(obj("preferred_city","Lahore","interests",Career.interests("Biology, Computing"))));
+                assertEquals("Lahore",field(a.body,"Preferred city").getText().toString());
+                assertNotNull(find(a.body,"Save career profile"));
+                c.details(obj("recommended_careers",new org.json.JSONArray().put(obj("title","Botanist"))));
+                assertNotNull(find(a.body,"Title: Botanist"));
+                org.json.JSONObject crown=obj("slot","accessory","id","crown","name","Champion Crown","coin_price",120,"svg_asset_url","/avatar/placeholders/accessory-crown.svg");
+                assertEquals(120,Avatar.price(crown,Collections.emptySet()));
+                assertEquals(0,Avatar.price(crown,Collections.singleton("crown")));
+                assertEquals("",Avatar.asset(obj("svg_asset_url","https://invalid.example/crown.svg")));
+                a.page("Avatar","");new Avatar(a).show(obj("coins",140,"catalog",new org.json.JSONArray().put(crown)));
+                ((View)find(a.body,"Champion Crown").getParent().getParent()).performClick();
+                assertNotNull(find(a.body,"Buy and equip"));
+                assertNull(a.live);
+            });
+        }
+    }
+    @Test public void liveClassLobbyDoesNotAutoJoin(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->{
+                a.owner="00000000-0000-4000-8000-000000000001";
+                a.profile=obj("id",a.owner,"role","student");
+                LiveClasses sessions=new LiveClasses(a);
+                a.root("Explore",()->{a.page("Classes","");sessions.render(new org.json.JSONArray().put(obj("id",a.owner,"title","Biology live")),new org.json.JSONArray());});
+                ((View)find(a.body,"Biology live").getParent().getParent()).performClick();
+                assertNotNull(find(a.body,"Join class"));assertNull(find(a.body,"End class for everyone"));assertNull(a.live);
+                a.profile=obj("id",a.owner,"role","teacher");sessions.lobby(a.owner,"Physics");
+                assertNotNull(find(a.body,"End class for everyone"));assertNull(a.live);
+                sessions.lobby("../invalid","Physics");assertNull(find(a.body,"Join class"));
+            });
+        }
+    }
     @Test public void accountNavigation(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(a->{

@@ -32,6 +32,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     School school;
     StudyTools tools;
     Practice practice;
+    LiveClasses.Session live;
     Services services;
     Vault vault;
     int bg,ink,muted,line,panel,accent,soft,epoch;
@@ -58,6 +59,19 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if(i.getData()!=null&&!api.signedIn())callback(i.getData());}
     @Override protected void onResume(){super.onResume();active=true;ui.removeCallbacks(poll);ui.post(poll);if(profile!=null)services.resume();}
     @Override protected void onPause(){active=false;ui.removeCallbacks(poll);services.pause();super.onPause();}
+    @Override protected void onStop(){
+        if(live!=null)live.leave();
+        super.onStop();
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(live==null||(code!=84&&code!=85))return;
+        if(results.length==0||results[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            toast("Permission declined. You can still watch and use chat.");return;
+        }
+        LiveClasses.Session target=live;
+        ui.post(()->{if(target==live)target.toggle(code==84);});
+    }
     @Override protected void onDestroy(){epoch++;dispose();services.close();ui.removeCallbacksAndMessages(null);walletWork.shutdownNow();work.shutdown();super.onDestroy();}
     void dispose(){picked=null;if(release!=null){Runnable old=release;release=null;old.run();}services.detach();balance=null;}
     void theme(){
@@ -334,6 +348,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         card(str(profile,"subscription_tier","Unknown")+" plan",str(profile,"subscription_expires_at","Shared with ilmAI Online"),()->push(services::billing));
         card("Profile",profile.optString("role")+"   ·   "+str(profile,"grade_level","Choose a grade"),()->push(this::editProfile));
         pair("Refresh profile",this::loadProfile,dark?"Light mode":"Dark mode",()->{getPreferences(0).edit().putBoolean("night",!dark).apply();theme();account();});
+        link("Avatar customizer",()->push(new Avatar(this)::home));
         link("Profile and onboarding on web",()->external("/settings"));
         link("Ad privacy choices",services::privacy);
         pair("Privacy policy",()->external("/privacy"),"Terms",()->external("/terms"));
