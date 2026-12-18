@@ -79,6 +79,7 @@ final class Avatar {
     static final class Figure extends View {
         final Map<String,String> look;
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Path coat=new Path(),tie=new Path(),hair=new Path(),crown=new Path();
         Figure(MainActivity a,Map<String,String> layers){super(a);look=new HashMap<>(layers);setContentDescription("Avatar preview");}
         void fill(int c){p.setStyle(Paint.Style.FILL);p.setColor(c);}
         void line(int c,int width){p.setColor(c);p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(width);}
@@ -90,15 +91,15 @@ final class Avatar {
             fill(gold?0xffffd274:0xffa7f3d0);c.drawCircle(55,55,35,p);
             fill(gold?0xffffe39a:0xffbfdbfe);c.drawCircle(190,70,26,p);
             fill(has("base-warm")?0xffc9875f:0xfff3c7a6);c.drawCircle(120,108,62,p);c.drawRoundRect(95,150,145,195,12,12,p);
-            fill(blazer?0xff0f172a:0xff7c3aed);Path coat=new Path();coat.moveTo(54,220);coat.cubicTo(65,148,175,148,186,220);coat.close();c.drawPath(coat,p);
-            if(blazer){fill(Color.WHITE);Path tie=new Path();tie.moveTo(104,168);tie.lineTo(136,168);tie.lineTo(120,203);tie.close();c.drawPath(tie,p);}
+            fill(blazer?0xff0f172a:0xff7c3aed);coat.rewind();coat.moveTo(54,220);coat.cubicTo(65,148,175,148,186,220);coat.close();c.drawPath(coat,p);
+            if(blazer){fill(Color.WHITE);tie.rewind();tie.moveTo(104,168);tie.lineTo(136,168);tie.lineTo(120,203);tie.close();c.drawPath(tie,p);}
             else{line(Color.WHITE,6);c.drawLine(91,183,149,183,p);}
             fill(0xff262032);c.drawCircle(96,111,4,p);c.drawCircle(144,111,4,p);line(0xff874439,4);c.drawArc(105,121,135,145,15,150,false,p);
-            Path hair=new Path();hair.moveTo(56,105);hair.cubicTo(58,22,177,14,184,103);
+            hair.rewind();hair.moveTo(56,105);hair.cubicTo(58,22,177,14,184,103);
             if(has("hair-scholar")){fill(0xff4b5563);hair.quadTo(160,64,98,90);hair.lineTo(56,105);}
             else{fill(0xff1f2937);hair.quadTo(124,65,56,105);}hair.close();c.drawPath(hair,p);
             if(has("accessory-glasses")){line(0xff111827,5);c.drawCircle(96,111,18,p);c.drawCircle(144,111,18,p);c.drawLine(114,111,126,111,p);}
-            if(has("accessory-crown")){fill(0xfff59e0b);Path crown=new Path();crown.moveTo(78,27);crown.lineTo(104,50);crown.lineTo(120,16);crown.lineTo(136,50);crown.lineTo(162,27);crown.lineTo(154,72);crown.lineTo(86,72);crown.close();c.drawPath(crown,p);line(0xffb45309,6);c.drawLine(88,72,152,72,p);}
+            if(has("accessory-crown")){fill(0xfff59e0b);crown.rewind();crown.moveTo(78,27);crown.lineTo(104,50);crown.lineTo(120,16);crown.lineTo(136,50);crown.lineTo(162,27);crown.lineTo(154,72);crown.lineTo(86,72);crown.close();c.drawPath(crown,p);line(0xffb45309,6);c.drawLine(88,72,152,72,p);}
             c.restore();
         }
     }

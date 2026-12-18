@@ -10,8 +10,15 @@ $env:TMP = $env:TEMP
 $env:JAVA_TOOL_OPTIONS = ($env:JAVA_TOOL_OPTIONS + ' "-Djava.io.tmpdir=' + $env:TEMP + '" "-Duser.home=' + $cache + '"').Trim()
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $drive = [IO.Path]::GetPathRoot($PSScriptRoot)
+function Test-StudyJdk([string]$Candidate) {
+    if (!$Candidate -or !(Test-Path -LiteralPath "$Candidate\bin\javac.exe" -PathType Leaf) -or
+        !(Test-Path -LiteralPath "$Candidate\bin\jarsigner.exe" -PathType Leaf) -or
+        !(Test-Path -LiteralPath "$Candidate\release" -PathType Leaf)) { return $false }
+    return [bool](Select-String -LiteralPath "$Candidate\release" -Pattern '^JAVA_VERSION="(17|21)(\.|")' -Quiet)
+}
 $jdks = @(
     $env:JAVA_HOME,
+    (Join-Path $drive 'Wondershare\Android-studio\jbr'),
     (Join-Path $drive 'Android Studio\jbr'),
     (Join-Path $drive 'Android\Android Studio\jbr'),
     (Join-Path $env:ProgramFiles 'Android\Android Studio\jbr'),
@@ -21,38 +28,37 @@ $jdks = @(
     (Join-Path $env:ProgramFiles 'Microsoft\jdk-21'),
     (Join-Path $env:LOCALAPPDATA 'Programs\Eclipse Adoptium\jdk-17')
 )
-$jdk = $jdks | Where-Object { $_ -and (Test-Path -LiteralPath "$_\bin\javac.exe") } | Select-Object -First 1
+$jdkRoot = Join-Path $cache 'temurin-17'
+foreach ($base in @($jdkRoot, (Join-Path $env:ProgramFiles 'Eclipse Adoptium'),
+    (Join-Path $env:ProgramFiles 'Microsoft'), (Join-Path $env:ProgramFiles 'Java'),
+    (Join-Path $env:LOCALAPPDATA 'Programs\Eclipse Adoptium'))) {
+    $jdks += @(Get-ChildItem -LiteralPath $base -Directory -Filter 'jdk*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+}
+$jdk = $jdks | Where-Object { Test-StudyJdk $_ } | Select-Object -First 1
 if (!$jdk) {
-    $jdkRoot = Join-Path $cache 'temurin-17'
-    $javac = Get-ChildItem -LiteralPath $jdkRoot -Filter 'javac.exe' -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($javac) { $jdk = Split-Path (Split-Path $javac.FullName -Parent) -Parent }
-    else {
-        $downloads = Join-Path $cache 'downloads'
-        New-Item -ItemType Directory -Force -Path $downloads, $jdkRoot | Out-Null
-        $url = 'https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse'
-        $archive = Join-Path $downloads 'temurin-17-windows-x64.zip'
-        Write-Host 'JDK 17 nahi mila. E drive par download kar raha hoon...'
-        Invoke-WebRequest -Uri $url -OutFile $archive
-        $checksumText = (Invoke-WebRequest -Uri ($url + '.sha256.txt')).Content.Trim()
-        $expectedHash = ($checksumText -split '\s+')[0].ToLowerInvariant()
-        if ($expectedHash -notmatch '^[a-f0-9]{64}$') { throw 'JDK checksum response invalid hai.' }
-        $actualHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($actualHash -ne $expectedHash) {
-            Remove-Item -LiteralPath $archive -Force
-            throw 'JDK download checksum match nahi hua. Archive delete kar di gayi hai.'
-        }
-        Expand-Archive -LiteralPath $archive -DestinationPath $jdkRoot -Force
+    $downloads = Join-Path $cache 'downloads'
+    New-Item -ItemType Directory -Force -Path $downloads, $jdkRoot | Out-Null
+    # The pinned SHA-256 belongs to the exact archive in the Temurin release manifest.
+    $url = 'https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_windows_hotspot_17.0.21.1_2.zip'
+    $expectedHash = 'eafba0944f777abdc74d5aad16049c9b5a1275b6ce99e2939ba9f7f3e6f08c87'
+    $archive = Join-Path $downloads 'temurin-17-windows-x64.zip'
+    Write-Host "Downloading Temurin 17 into $downloads ..."
+    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
+    $actualHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualHash -ne $expectedHash) {
         Remove-Item -LiteralPath $archive -Force
-        $javac = Get-ChildItem -LiteralPath $jdkRoot -Filter 'javac.exe' -File -Recurse | Select-Object -First 1
-        if (!$javac) { throw 'Downloaded JDK mein javac.exe nahi mila.' }
-        $jdk = Split-Path (Split-Path $javac.FullName -Parent) -Parent
+        throw 'JDK checksum mismatch. The archive was deleted. Please retry.'
     }
+    Expand-Archive -LiteralPath $archive -DestinationPath $jdkRoot -Force
+    Remove-Item -LiteralPath $archive -Force
+    $jdk = Join-Path $jdkRoot 'jdk-17.0.21.1+2'
+    if (!(Test-StudyJdk $jdk)) { throw 'Temurin setup incomplete. Check JAVA_HOME.' }
 }
 $env:JAVA_HOME = $jdk
 $env:PATH = "$jdk\bin;$env:PATH"
 Write-Host "Using JDK at $jdk"
 if (!(Test-Path -LiteralPath 'local.properties')) {
-    $candidates = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, (Join-Path $drive 'Android\Sdk'), (Join-Path $drive 'Android\android-sdk'), (Join-Path $env:LOCALAPPDATA 'Android\Sdk'))
+    $candidates = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, (Join-Path $drive 'Wondershare\Android-studio'), (Join-Path $drive 'Android\Sdk'), (Join-Path $drive 'Android\android-sdk'), (Join-Path $env:LOCALAPPDATA 'Android\Sdk'))
     $sdk = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath "$_\platforms\android-36\android.jar") } | Select-Object -First 1
     if (!$sdk) { throw 'Android SDK Platform 36 is required. Set ANDROID_HOME or install the SDK under E:\Android\Sdk.' }
     $env:ANDROID_HOME = $sdk
@@ -87,7 +93,7 @@ try {
         $bundle = 'app\build\outputs\bundle\release\app-release.aab'
         $check = (& jarsigner.exe -J-Duser.language=en -J-Duser.country=US -verify $bundle | Out-String)
         if ($LASTEXITCODE -ne 0 -or $check -notmatch 'jar verified\.') { throw 'Could not verify bundle signature.' }
-        Write-Host "Signed bundle verified locally: $bundle"
+        Write-Host "Signed bundle verified locally: $((Resolve-Path -LiteralPath $bundle).Path)"
         Write-Host 'Release APK in app\build\outputs\apk\release. No upload was performed.'
     } else { Write-Host 'Debug APK in app\build\outputs\apk\debug\app-debug.apk' }
 } finally {
