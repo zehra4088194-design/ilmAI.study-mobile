@@ -22,7 +22,7 @@ jobs:
           docker run -d --name rewards-check -e POSTGRES_PASSWORD=ci-only postgres:17
           trap 'docker rm -f rewards-check >/dev/null 2>&1' EXIT
           for i in $(seq 1 60); do docker exec rewards-check pg_isready -U postgres && break; sleep 1; done
-          cat backend/database/review/rewards-fixture.sql backend/database/review/study-paper-rewards.sql backend/database/review/rewards-check.sql | docker exec -i rewards-check psql -U postgres -v ON_ERROR_STOP=1
+          cat backend/database/review/rewards-fixture.sql backend/database/review/study-paper-rewards.sql backend/database/review/rewards-check.sql backend/database/review/avatar-fixture.sql backend/database/review/study-avatar.sql backend/database/review/avatar-check.sql | docker exec -i rewards-check psql -U postgres -v ON_ERROR_STOP=1
   api-check:
     runs-on: ubuntu-latest
     timeout-minutes: 22
@@ -84,6 +84,21 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
             if ($errors.Count) { throw ($errors | Out-String) }
           }
+      - name: Verify JDK selection in the Windows helper
+        shell: pwsh
+        run: |
+          $tokens = $errors = $null
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path './build-study.ps1').Path,[ref]$tokens,[ref]$errors)
+          $check = $ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Test-StudyJdk'}, $true)
+          . ([scriptblock]::Create($check.Extent.Text))
+          $homeDir = Join-Path $env:RUNNER_TEMP 'JDK selection test'
+          New-Item -ItemType Directory -Path "$homeDir/bin" -Force | Out-Null
+          New-Item -ItemType File -Path "$homeDir/bin/javac.exe","$homeDir/bin/jarsigner.exe" -Force | Out-Null
+          foreach ($version in 8,11,17,21,24) {
+            Set-Content -LiteralPath "$homeDir/release" -Value ('JAVA_VERSION="' + $version + '.0.1"')
+            if ((Test-StudyJdk $homeDir) -ne ($version -in @(17,21))) { throw "Wrong result for JDK $version" }
+          }
+          if (Test-StudyJdk '') { throw 'Empty path accepted.' }
       - name: Verify the wrapper and offline lessons
         run: python3 qa/check-assets.py
       - name: Build native APK and unsigned bundle

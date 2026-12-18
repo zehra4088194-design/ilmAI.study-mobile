@@ -42,19 +42,19 @@ final class StudyTools {
         modules.add(new Module(work,"Projects","Space Exploration, Plants and project builder",a.school::projects));
         modules.add(new Module(work,"Age Counter","Calculate years, months and days",this::ageCounter));
         modules.add(new Module(work,"Opportunities","Browse verified opportunities and save them",()->opportunities(false)));
+        modules.add(new Module(work,"Career Counselor","Interests, recommendations and study roadmap",new Career(a)::home));
+        modules.add(new Module(work,"Avatar customizer","Preview outfits and equip items with Study coins",new Avatar(a)::home));
         modules.add(new Module(work,"Progress","Study time, marks and achievements",this::progress));
         if(!a.parent()&&!a.teacher())modules.add(new Module(community,"Study buddies","Invitations and student messages",a.school::chats));
         if(!a.teacher())modules.add(new Module(community,"Family","Link a student account and track goals",a.school::family));
         if(a.teacher()||"student".equals(a.profile.optString("role")))modules.add(new Module(community,"My classes","Assignments, marks and attendance",new Classroom(a)::home));
         if("student".equals(a.profile.optString("role")))modules.add(new Module(community,"Student applications","Write to your school or college",a.school::studentApplications));
+        if(a.teacher()||"student".equals(a.profile.optString("role")))modules.add(new Module(community,"Live classes","Video, class chat and raised hands",()->new LiveClasses(a).list(null)));
         modules.add(new Module(community,"School and college","Memberships, homework, staff and classes",a.school::institution));
         if(a.university())modules.add(new Module(community,"University","Academic tools and research",a.school::university));
         modules.add(new Module(community,"Games and competitions","Practice, rankings and challenges",a.school::games));
         modules.add(new Module(community,"Kids and Quran","Reading and daily practice",a.school::kids));
         modules.add(new Module(community,"Notifications","Your Study inbox",a.school::notifications));
-        modules.add(new Module(more,"Career Counselor","Open in your browser",()->a.external("/career")));
-        modules.add(new Module(more,"Avatar customizer","Open in your browser",()->a.external("/avatar")));
-        modules.add(new Module(more,"Live classes","Open in your browser",()->a.external("/live-class")));
         modules.add(new Module(more,"Full Study dashboard","Open in your browser",()->a.external("/dashboard")));
         LinearLayout list=a.col();a.put(list);
         Runnable render=()->{
@@ -62,7 +62,7 @@ final class StudyTools {
             for(Module m:modules){
                 if(!Rules.matchesQuery(m.title+" "+m.detail+" "+m.group,val(query)))continue;
                 if(!previous.equals(m.group)){TextView heading=a.text(m.group,17,a.ink,true);heading.setPadding(0,a.dp(8),0,0);a.add(list,heading,10);previous=m.group;}
-                a.cardInto(list,m.title,m.detail,()->a.push(m.action));
+                a.cardInto(list,m.title,m.detail,()->{if(m.group.equals(more)||"Paper drafts".equals(m.title))m.action.run();else a.push(m.action);});
             }
             if(list.getChildCount()==0)a.add(list,a.text("No tools match your search.",15,a.muted,false),8);
         };

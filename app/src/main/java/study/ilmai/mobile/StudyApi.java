@@ -60,7 +60,7 @@ final class StudyApi {
         if(!sb&&!url.startsWith(MOBILE))throw new IOException("Unsupported destination.");
         HttpsURLConnection c=(HttpsURLConnection)new URL(url).openConnection();
         c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(10000);
-        c.setReadTimeout(url.startsWith(MOBILE+"wallet")?4500:125000);c.setRequestMethod(method);
+        c.setReadTimeout(url.startsWith(MOBILE+"wallet")?4500:url.startsWith(REST+"class_live_")||url.startsWith(MOBILE+"action/live-")?15000:125000);c.setRequestMethod(method);
         c.setRequestProperty("Accept","application/json, text/plain");
         if(sb)c.setRequestProperty("apikey",BuildConfig.SUPABASE_KEY);
         if(bearer!=null)c.setRequestProperty("Authorization","Bearer "+bearer);
@@ -128,6 +128,9 @@ final class StudyApi {
         JSONArray changed=new JSONArray(call(url,fields==null?"DELETE":filter==null?"POST":"PATCH",fields,token()));
         if(changed.length()!=1)throw new IOException("No matching record. Refresh and try again.");
         return changed.getJSONObject(0);
+    }
+    JSONObject equipAvatar(String id,int price)throws Exception{
+        return new JSONObject(call(REST+"rpc/study_equip_avatar","POST",obj("p_item",id,"p_confirmed_price",price),token()));
     }
     JSONArray leaders()throws Exception{return new JSONArray(call(REST+"rpc/get_leaderboard","POST",obj("p_limit",30,"p_offset",0),token()));}
     JSONObject profile()throws Exception{

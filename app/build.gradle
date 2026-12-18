@@ -1,4 +1,4 @@
-plugins { id 'com.android.application' }
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
 // Package both read-only lessons from this repository, with no runtime download.
 def lessonSources = [rootProject.file('lessons/plants.zip'), rootProject.file('lessons/plants-runtime.zip'), rootProject.file('lessons/space-exploration.zip')]
 def lessonDir = layout.buildDirectory.dir('generated/studyLessons')
@@ -17,11 +17,11 @@ android {
         minSdk 26
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         targetSdk 36
-        versionCode Integer.parseInt(providers.gradleProperty('studyVersionCode').orElse('5').get())
+        versionCode Integer.parseInt(providers.gradleProperty('studyVersionCode').orElse('6').get())
         def testKey = System.getenv("STUDY_RC_TEST_KEY") ?: ""
         if (!testKey.matches("test_[A-Za-z0-9_]+")) testKey = ""
         buildConfigField 'String', 'RC_TEST_KEY', '"' + testKey + '"'
-        versionName '0.3.2'
+        versionName '0.3.3'
         buildConfigField 'String', 'SUPABASE_URL', '"https://bvbipddsowwivuynuuuu.supabase.co"'
         buildConfigField 'String', 'SUPABASE_KEY', '"sb_publishable_G9iGDu8ANBo5IIvRnbCXKA_L8HX6AeN"'
         buildConfigField 'String', 'STUDY_URL', '"https://ilmai.study"'
@@ -51,10 +51,13 @@ android {
         }
     }
     buildFeatures { buildConfig true }
+    kotlinOptions { jvmTarget = '17' }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 
 dependencies {
+    implementation 'io.livekit:livekit-android:2.23.5'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
     implementation 'androidx.activity:activity:1.10.1'
     implementation 'com.google.android.gms:play-services-ads:25.5.0'
     implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
