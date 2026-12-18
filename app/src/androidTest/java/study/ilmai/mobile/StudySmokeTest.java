@@ -101,6 +101,21 @@ public class StudySmokeTest {
             });
         }
     }
+    @Test public void mediaRendererCanCloseWithoutJoining(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->{
+                LiveMedia media=new LiveMedia(a,false,new LiveMedia.Listener(){
+                    public void joined(){fail("A room cannot join without an explicit connection.");}
+                    public void disconnected(){}
+                    public void controls(boolean speak,boolean mic,boolean camera){assertFalse(mic||camera);}
+                    public void status(String message){}
+                });
+                assertNotNull(media.view());
+                media.close();media.close();
+                assertNull(a.live);
+            });
+        }
+    }
     @Test public void accountNavigation(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(a->{

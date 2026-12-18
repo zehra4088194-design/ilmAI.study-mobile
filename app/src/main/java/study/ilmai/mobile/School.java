@@ -29,12 +29,15 @@ final class School {
     void notifications(){
         a.page("Notifications","Latest messages from Study");
         a.link("Refresh inbox",this::notifications);
-        a.task(()->api.rows("notifications",a.own()+"&select=id,title,message,created_at,is_read&order=created_at.desc&limit=60"),items->{
+        a.task(()->api.rows("notifications",a.own()+"&select=id,title,message,created_at,is_read,link&order=created_at.desc&limit=60"),items->{
             if(items.length()==0)a.note("You’re up to date.");
             for(int i=0;i<items.length();i++){
                 JSONObject n=row(items,i);boolean unread=!n.optBoolean("is_read");
+                String session=Rules.liveNotification(n.optString("link"));
+                Runnable view=()->a.push(()->new LiveClasses(a).lobby(session,str(n,"title","Live class")));
+                Runnable open=session==null?this::notifications:view;
                 a.card((unread?"●   ":"")+n.optString("title"),n.optString("message")+"\n"+n.optString("created_at").split("T")[0],
-                    unread?()->a.task(()->api.write("notifications",a.own()+"&id=eq."+enc(n.optString("id")),obj("is_read",true)),ok->notifications()):null);
+                    unread?()->a.task(()->api.write("notifications",a.own()+"&id=eq."+enc(n.optString("id")),obj("is_read",true)),ok->open.run()):session==null?null:view);
             }
         });
     }

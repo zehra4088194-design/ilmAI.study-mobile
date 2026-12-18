@@ -24,6 +24,11 @@ final class Rules {
     static String sessionPath(String id){
         return id!=null&&id.matches("(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")?"/live-class/"+id:null;
     }
+    static String liveNotification(String path){
+        if(path==null||!path.startsWith("/live-class/"))return null;
+        String id=path.substring("/live-class/".length());
+        return sessionPath(id)==null?null:id;
+    }
     static String fileName(String owner,String key) {
         if(owner==null || owner.isEmpty() || !key.matches("[a-zA-Z0-9_\\-]+"))throw new IllegalArgumentException();
         return owner+"."+key;

@@ -56,6 +56,12 @@ final class LiveClasses {
             for(int i=0;i<rows.length();i++){JSONObject item=row(rows,i);a.card(item.optString("name"),"Start a live session",()->a.push(()->create(item.optString("id"))));}
         });
     }
+    void unavailable(Exception error,String path){
+        String message=error.getMessage();
+        if(message!=null&&(message.contains("Unsupported operation")||message.contains("not configured"))){
+            a.confirm("Continue on Study web?","The classroom video service is unavailable in this app right now.","Open Study",()->a.external(path));
+        }else a.error(error);
+    }
     void create(String classId){
         a.page("Start a live class","Camera and microphone stay off until you turn them on.");
         EditText title=a.field("Lesson title","",1);
@@ -66,7 +72,7 @@ final class LiveClasses {
                     String id=r.getString("id");if(Rules.sessionPath(id)==null)throw new IllegalArgumentException("Invalid session.");
                     if(r.has("warning"))a.toast(r.optString("warning"));
                     a.replace(()->lobby(id,r.optBoolean("existing")?"Current session":name));
-                }));
+                },e->unavailable(e,"/teacher/classes/"+enc(classId))));
         });
     }
     void lobby(String id,String title){
@@ -80,7 +86,7 @@ final class LiveClasses {
             if(!"wss".equals(uri.getScheme())||uri.getHost()==null||uri.getUserInfo()!=null||!Arrays.asList("teacher","student").contains(role)||data.getString("token").isEmpty())
                 throw new IllegalStateException("A secure class connection is unavailable.");
             new Session(id,role.equals("teacher")).open(data);
-        }));
+        },e->unavailable(e,path)));
         a.link("Join in browser",()->a.external(path));
         if(a.teacher())a.link("End class for everyone",()->end(id));
     }
@@ -88,7 +94,7 @@ final class LiveClasses {
         a.confirm("End this class?","Everyone in this session will be disconnected.","End class",()->
             a.task(()->api.post("live-manage",obj("action","end","sessionId",id)),data->{
                 a.toast(str(data,"warning","Class ended"));a.back();
-            }));
+            },e->unavailable(e,Rules.sessionPath(id))));
     }
     final class Session implements LiveMedia.Listener {
         final String id,owner;final boolean teacher;
@@ -98,7 +104,7 @@ final class LiveClasses {
         TextView state,mic,camera,hand;
         LinearLayout messages,hands;
         EditText composer;
-        boolean closed,joined,raised,canSpeak,refreshing;
+        boolean closed,joined,raised,granted,canSpeak,refreshing;
         String lastMessages="",lastHands="";
         final Runnable refresh=this::poll;
         Session(String id,boolean teacher){this.id=id;this.teacher=teacher;this.owner=a.owner;}
@@ -144,8 +150,8 @@ final class LiveClasses {
         }
         public void controls(boolean speak,boolean microphone,boolean video){
             if(!current())return;
-            canSpeak=speak;
-            mic.setVisibility(speak?View.VISIBLE:View.GONE);
+            canSpeak=speak&&(teacher||granted);
+            mic.setVisibility(canSpeak?View.VISIBLE:View.GONE);
             mic.setText(microphone?"Mute microphone":"Turn mic on");
             if(teacher){camera.setEnabled(true);camera.setText(video?"Turn camera off":"Turn camera on");}
         }
@@ -167,7 +173,7 @@ final class LiveClasses {
         }
         void raise(){
             boolean next=!raised;
-            if(!next&&canSpeak)media.mute();
+            if(!next&&canSpeak){granted=false;media.mute();canSpeak=false;mic.setVisibility(View.GONE);}
             a.task(()->api.post("live-hand",obj("sessionId",id,"raise",next)),r->{
                 raised=next;hand.setText(next?"Lower hand":"Raise hand");poll();
             });
@@ -196,7 +202,15 @@ final class LiveClasses {
             }
         }
         void renderHands(JSONArray rows){
-            if(!teacher){raised=rows.length()>0;hand.setText(raised?"Lower hand":"Raise hand");return;}
+            if(!teacher){
+                raised=rows.length()>0;
+                hand.setText(raised?"Lower hand":"Raise hand");
+                granted="granted".equals(row(rows,0).optString("status"));
+                if(!granted&&canSpeak){
+                    canSpeak=false;mic.setVisibility(View.GONE);media.mute();
+                }else if(granted)media.syncControls();
+                return;
+            }
             if(lastHands.equals(rows.toString()))return;
             lastHands=rows.toString();hands.removeAllViews();
             for(int i=0;i<rows.length();i++){

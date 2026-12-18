@@ -37,7 +37,11 @@ final class Career {
                 ()->a.task(()->api.post("career",obj("refresh",true)),response->{
                     JSONObject plan=response.getJSONObject("data");
                     a.push(()->details(plan));
-                },e->{a.error(e);a.link("Open Career Counselor on Study",()->a.external("/career"));})));
+                },e->{
+                    if(e.getMessage()!=null&&e.getMessage().contains("Unsupported operation"))
+                        a.confirm("Open Career AI on Study web?","Your profile stays in sync. You can return here to review generated plans.","Open Study",()->a.external("/career"));
+                    else a.error(e);
+                })));
         }
         if(plans.length()>0)a.section("Previous plans");
         for(int i=0;i<plans.length();i++){

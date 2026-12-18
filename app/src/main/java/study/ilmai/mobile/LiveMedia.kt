@@ -46,7 +46,7 @@ class LiveMedia(private val host: MainActivity, private val teacher: Boolean, pr
         return grant.canPublish && (grant.canPublishSources.isEmpty() || Track.Source.MICROPHONE in grant.canPublishSources)
     }
 
-    private fun syncControls() {
+    fun syncControls() {
         if (!closed && connected) listener.controls(maySpeak(), local.isMicrophoneEnabled, local.isCameraEnabled)
     }
 

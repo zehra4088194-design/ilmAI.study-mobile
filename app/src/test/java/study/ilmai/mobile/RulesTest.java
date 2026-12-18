@@ -46,6 +46,9 @@ public class RulesTest {
     }
     @Test public void liveSessionLinks(){
         assertEquals("/live-class/"+ID,Rules.sessionPath(ID));
+        assertEquals(ID,Rules.liveNotification("/live-class/"+ID));
+        assertNull(Rules.liveNotification("https://example.org/live-class/"+ID));
+        assertNull(Rules.liveNotification("/live-class/"+ID+"?redirect=elsewhere"));
         for(String bad:new String[]{null,"",ID+"/link","../dashboard","https://example.org","?token=abc"})assertNull(Rules.sessionPath(bad));
     }
     @Test public void progress(){
