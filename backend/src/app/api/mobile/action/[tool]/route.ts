@@ -8,6 +8,16 @@ export const maxDuration=120;
 
 // Fixed handler map. No URLs, account IDs or service credentials are delegated by this dispatcher.
 const handlers:Record<string,(r: NextRequest)=>Promise<Response>>={
+  'GET admin-integrations': async () => {
+    const {requireAdminUser} = await import('@/lib/admin/auth');
+    if (!await requireAdminUser()) return mobileJson({error:'Forbidden'},403);
+    const {checkProviders} = await import('@/lib/mobile-providers');
+    return mobileJson({checks:await checkProviders()});
+  },
+  'POST support-email': async r => {
+    const {sendSupport} = await import('@/lib/mobile-providers');
+    return sendSupport(r);
+  },
   'POST career-profile': async r => {
     const input = await r.json();
     const form = new FormData();

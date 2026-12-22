@@ -250,6 +250,17 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
                 page("Contact support","Account, billing and learning help");
                 note("support@ilmai.study");
                 note("Hanjrai Kalan, Pattoki, Punjab, Pakistan");
+                if(profile!=null&&api.signedIn()){
+                    EditText message=field("How can we help? (20–4000 characters)","",5);
+                    btn("Send to support",()->{
+                        String body=val(message);
+                        if(body.length()<20||body.length()>4000){toast("Enter 20 to 4000 characters.");return;}
+                        confirm("Send this message?","Support can reply to your verified account email.","Send",()->
+                            task(()->api.post("support-email",obj("message",body)),ok->{
+                                message.setText("");toast("Support message submitted");
+                            }));
+                    });
+                }
                 btn("Write email",()->startActivity(new Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:support@ilmai.study"))));
             });
             return;

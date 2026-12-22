@@ -46,7 +46,13 @@ final class Services {
         String uid=a.owner;
         a.page("Membership","Your current plan is managed by Study");
         a.card(str(a.profile,"subscription_tier","Check plan"),str(a.profile,"subscription_expires_at","Shared with Online"),null);
-        a.link("Refresh central plan",a::loadProfile);
+        a.note("Plans purchased on the website appear here after payment confirmation.");
+        a.link("Refresh membership",()->a.task(a.api::profile,updated->{
+            if(!a.owner.equals(updated.optString("id")))return;
+            a.profile=updated;
+            billing();
+        }));
+        a.link("Contact support",()->a.external("/contact"));
         if(!validBuyer(uid)){
             a.note("Purchases are off in this build. Existing entitlements continue to come from your Study account.");return;
         }

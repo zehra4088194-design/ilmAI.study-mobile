@@ -229,7 +229,7 @@ final class StudyApi {
 
     void document(JSONObject data,File target)throws Exception{
         HttpsURLConnection c=(HttpsURLConnection)new URL(MOBILE+"action/document").openConnection();
-        c.setRequestMethod("POST");c.setUseCaches(false);c.setConnectTimeout(12000);c.setReadTimeout(90000);
+        c.setRequestMethod("POST");c.setUseCaches(false);c.setConnectTimeout(12000);c.setReadTimeout(125000);
         c.setInstanceFollowRedirects(false);c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
         c.setRequestProperty("Authorization","Bearer "+token());byte[] bytes=data.toString().getBytes(StandardCharsets.UTF_8);
         c.setFixedLengthStreamingMode(bytes.length);

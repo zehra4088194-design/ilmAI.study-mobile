@@ -11,6 +11,7 @@ final class PlatformAdmin {
 
     void home(){
         a.page("Study administration","Platform administrator");
+        a.link("Check storage, payments and email",()->a.push(this::integrations));
         a.link("Billing plans",()->a.push(()->catalog("billing-plans","plans","Billing plans","name","tier","cycle","creditsPerPeriod","periodDays","active")));
         a.link("Ad performance",()->a.push(()->catalog("banners","banners","Ad performance","title","impressions","clicks","conversions","orderValueTotal")));
         a.link("Find users",()->a.push(this::users));
@@ -33,6 +34,21 @@ final class PlatformAdmin {
         });
     }
 
+    private void integrations(){
+        a.page("Service checks","Administrator only");
+        a.note("Checks bucket access, Paddle products and the Resend sender domain. No files are changed, payments taken or emails sent.");
+        a.note("A restricted key may allow normal service but deny diagnostic access.");
+        a.task(()->a.api.get("admin-integrations").getJSONObject("checks"),checks->{
+            a.section("B2 storage");
+            for(String name:new String[]{"library","secondary","audio","university","chat"})
+                a.card(name.substring(0,1).toUpperCase(java.util.Locale.ROOT)+name.substring(1),checks.getString(name),null);
+            a.section("Payments and email");
+            a.card("Paddle",checks.getString("paddle"),null);
+            a.card("Paddle webhook",checks.getString("webhook"),null);
+            a.card("Resend",checks.getString("resend"),null);
+            a.link("Run checks again",this::integrations);
+        });
+    }
     private void chapters(JSONObject subject){
         String id=subject.optString("id");
         a.page(subject.optString("name"),"Chapters in teaching order");

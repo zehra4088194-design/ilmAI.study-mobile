@@ -10,15 +10,24 @@ jobs:
         run: |
           curl --silent --show-error --fail --max-time 20 https://ilmai.study/api/health |
             jq -e '.service=="ilm-ai-web" and .status=="ok"'
+      - name: Verify mobile release marker
+        run: |
+          curl --silent --show-error --fail --max-time 20 https://ilmai.study/api/health |
+            jq -e '(.mobileApi // 0) >= 2'
       - name: Verify native routes require login
         if: always()
         run: |
           # Empty unauthenticated requests cannot specify or modify a record.
-          for request in GET:competitions PATCH:admin-music-songs PATCH:admin-chapters; do
+          failed=0
+          for request in GET:competitions POST:document POST:support-email GET:admin-integrations GET:notification-settings PATCH:admin-music-songs PATCH:admin-chapters; do
             code=$(curl -sS --max-time 15 -o response.json -w '%{http_code}' \
               -X "${request%:*}" "https://ilmai.study/api/mobile/action/${request#*:}")
             if [[ "$code" != 401 ]] || ! jq -e '.error=="Login required"' response.json >/dev/null; then
               echo "::error::$request returned HTTP $code instead of the mobile login challenge"
-              exit 1
+              failed=1
+              if jq -e '.error=="Unsupported operation"' response.json >/dev/null 2>&1; then
+                echo "::warning::$request reached an older mobile dispatcher"
+              fi
             fi
           done
+          exit "$failed"
