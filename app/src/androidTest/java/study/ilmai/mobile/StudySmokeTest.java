@@ -72,6 +72,10 @@ public class StudySmokeTest {
                 a.root("Explore",a.tools::explore);
                 assertNull(find(a.body,"Test Paper Studio"));
                 assertNotNull(find(a.body,"Practice and full tests"));
+                field(a.body,"Search tools and modules").setText("space fabric");
+                assertNotNull(find(a.body,"Space Fabric"));
+                field(a.body,"Search tools and modules").setText("JWST");
+                assertNotNull(find(a.body,"James Webb Space Telescope"));
                 field(a.body,"Search tools and modules").setText("AGE counter");
                 assertNotNull(find(a.body,"Age Counter"));
                 assertNull(find(a.body,"Practice and full tests"));
@@ -120,7 +124,7 @@ public class StudySmokeTest {
                 assertNotNull(find(a.header,"Viva · 5 questions"));
                 a.root("Study",()->a.school.project("space-exploration"));
                 find(a.body,"Interactive labs").performClick();
-                for(String lab:Labs.SPACE)assertNotNull(lab,find(a.body,lab));
+                for(SpaceTopic lab:SpaceTopic.values())assertNotNull(lab.title,find(a.body,lab.title));
                 find(a.body,"Space codex · 454 entries").performClick();
                 assertNotNull(find(a.body,"More entries"));
             });
