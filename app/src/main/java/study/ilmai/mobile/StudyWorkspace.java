@@ -289,18 +289,22 @@ final class StudyWorkspace {
         timeline.setContentDescription("Playback position");
         timeline.setEnabled(false);
         a.put(timeline);
+        boolean[] playable={false};
         Runnable tick=new Runnable(){
             public void run(){
                 if(!a.valid(generation))return;
+                if(!playable[0])return;
                 if(!timeline.isPressed())timeline.setProgress(player.getCurrentPosition());
                 a.ui.postDelayed(this,500);
             }
         };
         a.release=()->{
             a.ui.removeCallbacks(tick);
+            playable[0]=false;
             player.release();
         };
         player.setOnErrorListener((p,what,extra)->{
+            playable[0]=false;
             a.ui.removeCallbacks(tick);
             timeline.setEnabled(false);
             status.setText("Audio unavailable. Reopen the playlist to retry.");
@@ -308,25 +312,26 @@ final class StudyWorkspace {
         });
         player.setOnPreparedListener(p->{
             if(!a.valid(generation))return;
+            playable[0]=true;
             timeline.setMax(p.getDuration());
             timeline.setEnabled(true);
             timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
                 public void onProgressChanged(SeekBar bar,int value,boolean user){}
                 public void onStartTrackingTouch(SeekBar bar){}
-                public void onStopTrackingTouch(SeekBar bar){p.seekTo(bar.getProgress());}
+                public void onStopTrackingTouch(SeekBar bar){if(playable[0])p.seekTo(bar.getProgress());}
             });
             int volume=a.getPreferences(0).getInt("restVolume",75);
             p.setVolume(volume/100f,volume/100f);
             p.start();
             status.setText("Playing");
             tick.run();
-            a.pair("Play",()->{p.start();status.setText("Playing");},
-                "Pause",()->{p.pause();status.setText("Paused");});
+            a.pair("Play",()->{if(!playable[0])return;p.start();status.setText("Playing");},
+                "Pause",()->{if(!playable[0])return;p.pause();status.setText("Paused");});
             a.pair("Previous",()->skip(songs,index,-1),"Next",()->skip(songs,index,1));
             CheckBox loop=new CheckBox(a);
             loop.setText("Repeat track");
             loop.setTextColor(a.ink);
-            loop.setOnCheckedChangeListener((button,on)->p.setLooping(on));
+            loop.setOnCheckedChangeListener((button,on)->{if(playable[0])p.setLooping(on);});
             a.put(loop);
             a.section("Volume");
             SeekBar level=new SeekBar(a);
@@ -334,7 +339,7 @@ final class StudyWorkspace {
             level.setProgress(volume);
             level.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
                 public void onProgressChanged(SeekBar bar,int value,boolean user){
-                    p.setVolume(value/100f,value/100f);
+                    if(playable[0])p.setVolume(value/100f,value/100f);
                 }
                 public void onStartTrackingTouch(SeekBar bar){}
                 public void onStopTrackingTouch(SeekBar bar){
