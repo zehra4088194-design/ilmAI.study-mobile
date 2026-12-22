@@ -1,0 +1,21 @@
+ilmAI Study 0.4.1 - Signed AAB builder for Windows
+
+1. Extract this entire ZIP to a folder, for example E:\ilmAI-Study.
+2. Double-click BUILD-SIGNED-AAB.cmd.
+3. Enter a version code higher than the one already uploaded to Play Console.
+4. Enter your existing upload keystore path, alias, store password and key password.
+   Passwords are masked. Press Enter at key password to reuse the store password.
+5. Wait for the build. Dependencies download on the first run.
+6. The SIGNED-AAB folder opens after signature verification.
+   It contains ilmAI-Study-v<VERSION_CODE>-signed.aab.
+
+Requirements
+Windows PowerShell, internet, and Android SDK Platform 36.
+Install the SDK with Android Studio SDK Manager.
+The builder finds the standard SDK folder or uses ANDROID_HOME.
+It finds an installed JDK or downloads and checks JDK 17 automatically.
+
+Use the existing Play upload keystore for an app update.
+The ZIP contains no private signing key. Keep your keystore and passwords private.
+The window stays open if a build fails, so you can read the error.
+No Play Console upload is performed.

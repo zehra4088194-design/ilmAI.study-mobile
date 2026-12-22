@@ -1,4 +1,4 @@
-param([switch]$Signed, [int]$VersionCode = 0)
+param([switch]$Signed, [int]$VersionCode = 0, [switch]$BundleOnly)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $cache = Join-Path $PSScriptRoot '.local-build'
@@ -79,7 +79,8 @@ try {
         $env:STUDY_KEY_PASSWORD = Read-StudySecret 'Key password (Enter for same password)'
         if (!$env:STUDY_KEY_PASSWORD) { $env:STUDY_KEY_PASSWORD = $env:STUDY_STORE_PASSWORD }
         if (!$env:STUDY_ALIAS -or !$env:STUDY_STORE_PASSWORD) { throw 'Missing signing details.' }
-        $options += @("-PstudyVersionCode=$VersionCode",':app:bundleRelease',':app:assembleRelease')
+        $options += @("-PstudyVersionCode=$VersionCode",':app:bundleRelease')
+        if (!$BundleOnly) { $options += ':app:assembleRelease' }
     } else { $options += ':app:assembleDebug' }
     & .\gradlew.bat @options
     if ($LASTEXITCODE -ne 0) { throw 'Gradle checks or build failed.' }
@@ -87,8 +88,13 @@ try {
         $bundle = 'app\build\outputs\bundle\release\app-release.aab'
         $check = (& jarsigner.exe -J-Duser.language=en -J-Duser.country=US -verify $bundle | Out-String)
         if ($LASTEXITCODE -ne 0 -or $check -notmatch 'jar verified\.') { throw 'Could not verify bundle signature.' }
-        Write-Host "Signed bundle verified locally: $bundle"
-        Write-Host 'Release APK in app\build\outputs\apk\release. No upload was performed.'
+        $outputFolder = Join-Path $PSScriptRoot 'SIGNED-AAB'
+        New-Item -ItemType Directory -Force -Path $outputFolder | Out-Null
+        $outputFile = Join-Path $outputFolder ("ilmAI-Study-v{0}-signed.aab" -f $VersionCode)
+        Copy-Item -LiteralPath $bundle -Destination $outputFile -Force
+        Write-Host "Signed AAB ready at $outputFile"
+        if ($BundleOnly) { Invoke-Item -LiteralPath $outputFolder }
+        if (!$BundleOnly) { Write-Host 'Release APK in app\build\outputs\apk\release.' }
     } else { Write-Host 'Debug APK in app\build\outputs\apk\debug\app-debug.apk' }
 } finally {
     foreach ($name in @('STUDY_STORE_PASSWORD','STUDY_KEY_PASSWORD','STUDY_ALIAS','STUDY_KEYSTORE')) {
