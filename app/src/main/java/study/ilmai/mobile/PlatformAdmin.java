@@ -65,11 +65,42 @@ final class PlatformAdmin {
                     if(!item.isNull(field))detail.append(field.replace('_',' ')).append(" · ").append(item.optString(field)).append('\n');
                 }
                 Runnable open=null;
+                if(key.equals("lectures"))open=()->edit(endpoint,item,"title","youtube_url");
+                if(key.equals("resources"))open=()->edit(endpoint,item,"title","description");
+                if(key.equals("papers"))open=()->edit(endpoint,item,"year","duration","total_questions");
                 if(key.equals("inquiries"))open=()->a.push(()->inquiry(item));
                 if(key.equals("playlists"))open=()->a.push(()->playlist(item));
                 JSONObject record=key.equals("banners")?item.optJSONObject("banner"):item;
                 a.card(str(record,fields[0],title),detail.toString().trim(),open);
             }
+        });
+    }
+    private void edit(String endpoint,JSONObject item,String... keys){
+        a.push(()->{
+            a.page("Edit "+endpoint.replace('-',' '),str(item,"name",str(item,"title",str(item,"subject_name","Study"))));
+            EditText[] inputs=new EditText[keys.length];
+            for(int i=0;i<keys.length;i++){
+                String key=keys[i];
+                inputs[i]=a.field(key.replace('_',' '),str(item,key,""),key.equals("description")?4:1);
+            }
+            a.btn("Save changes",()->{
+                JSONObject changes=new JSONObject();
+                for(int i=0;i<keys.length;i++){
+                    String key=keys[i],value=val(inputs[i]);
+                    if(value.equals(str(item,key,"").trim()))continue;
+                    if(value.isEmpty()&&!key.equals("description")){a.toast("Enter "+key.replace('_',' '));return;}
+                    try{
+                        if(endpoint.equals("past-papers")){
+                            int number=Integer.parseInt(value);
+                            if(number<1||(key.equals("year")&&(number<1900||number>2100)))throw new NumberFormatException();
+                            changes.put(key,number);
+                        }else changes.put(key,value);
+                    }catch(NumberFormatException invalid){a.toast("Invalid "+key.replace('_',' '));return;}
+                    catch(JSONException invalid){a.error(invalid);return;}
+                }
+                if(changes.length()==0){a.toast("No changes");return;}
+                save("PATCH",endpoint+"?id="+enc(item.optString("id")),changes);
+            });
         });
     }
     private void inquiry(JSONObject item){
@@ -86,6 +117,33 @@ final class PlatformAdmin {
             if(val(name).isEmpty()){a.toast("Enter a name.");return;}
             save(item==null?"POST":"PATCH","music-playlists",obj("id",item==null?null:item.optString("id"),"name",val(name),"description",val(desc),"is_pro",pro.isChecked()));
         });
+        if(item==null)return;
+        a.section("Tracks");
+        a.link("Add YouTube track",()->a.replace(()->song(item,null)));
+        JSONArray songs=array(item,"playlist_songs");
+        for(int i=0;i<songs.length();i++){
+            JSONObject song=row(songs,i);
+            a.card(song.optString("title"),str(song,"artist","")+" · "+(song.optBoolean("is_active")?"Active":"Hidden"),
+                ()->a.replace(()->song(item,song)));
+        }
+    }
+    private void song(JSONObject playlist,JSONObject song){
+        a.page(song==null?"Add track":"Edit track",playlist.optString("name"));
+        EditText title=a.field("Title",str(song,"title",""),1);
+        EditText artist=a.field("Artist",str(song,"artist",""),1);
+        EditText url=song!=null&&"audio".equals(song.optString("source_type"))?null:a.field("YouTube URL",str(song,"youtube_url",""),1);
+        EditText order=a.field("Play order",str(song,"order_index",String.valueOf(array(playlist,"playlist_songs").length())),1);
+        CheckBox active=new CheckBox(a);
+        active.setText("Active");active.setTextColor(a.ink);active.setChecked(song==null||song.optBoolean("is_active"));a.put(active);
+        a.btn("Save track",()->{
+            if(val(title).isEmpty()||(url!=null&&val(url).isEmpty())){a.toast("Complete the track details.");return;}
+            int index;
+            try{index=Integer.parseInt(val(order));if(index<0)throw new NumberFormatException();}
+            catch(NumberFormatException invalid){a.toast("Enter a non-negative play order.");return;}
+            save(song==null?"POST":"PATCH","music-songs",obj("id",song==null?null:song.optString("id"),
+                "playlist_id",playlist.optString("id"),"title",val(title),"artist",val(artist),
+                "youtube_url",url==null?null:val(url),"is_active",active.isChecked(),"order_index",index));
+        });
     }
     private void save(String method,String endpoint,JSONObject body){
         a.confirm("Save changes?","This updates Study for all affected users.","Save",()->
@@ -101,6 +159,7 @@ final class PlatformAdmin {
     private void chapter(JSONObject subject,JSONObject chapter){
         String id=chapter.optString("id");
         a.page(chapter.optString("name"),subject.optString("name"));
+        a.link("Edit chapter",()->edit("chapters",chapter,"name"));
         a.link("Add lecture",()->a.push(()->resource("lectures",subject,chapter)));
         a.link("Add library book",()->a.push(()->resource("library-resources",subject,chapter)));
         a.link("Add past paper",()->a.push(()->resource("past-papers",subject,chapter)));
@@ -117,6 +176,7 @@ final class PlatformAdmin {
         a.task(()->a.api.get("admin-topics?chapterId="+enc(id)).getJSONArray("topics"),items->{
             for(int i=0;i<items.length();i++){
                 JSONObject topic=row(items,i);
+                a.link("Rename "+topic.optString("name"),()->edit("topics",topic,"name"));
                 a.card(topic.getString("name"),str(topic,"content","")+"\nAdd question",()->a.push(()->question(subject,chapter,topic)));
             }
         });

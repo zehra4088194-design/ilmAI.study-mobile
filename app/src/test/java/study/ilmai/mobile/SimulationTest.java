@@ -3,6 +3,14 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SimulationTest {
+    @Test public void transferOrbit(){
+        assertEquals(0,LabPhysics.transferDeltaV(1),1e-9);
+        assertEquals(5.59,LabPhysics.transferDeltaV(1.524),.03);
+        for(double au:new double[]{.3,1,1.524,30})for(int i=0;i<=10;i++){
+            double angle=LabPhysics.transferAngle(au,i/10.);
+            assertEquals(Math.PI*i/10,angle-(au-1)/(au+1)*Math.sin(angle),1e-9);
+        }
+    }
     @Test public void allModesAndPractice(){
         assertEquals(14,Race.MODES.length);
         for(int m=0;m<14;m++){

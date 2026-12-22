@@ -193,30 +193,37 @@ final class LessonScene extends GLSurfaceView implements GLSurfaceView.Renderer 
                 for(int i=0;i<v;i++)oval(g,0xfffcdd76,1.4f*(float)sin(i*2.2),-2+(i%10)*.42f,.13f,.13f,.13f,0);
                 break;
             case 10:case 11:case 15:{
-                float radius=experiment==10?1.65f+v/14400f:experiment==11?3.9f*(float)sqrt(v/3000):.95f+v*.006f;
-                float size=experiment==10?1.35f:experiment==15?.25f+secondary*.001f:.3f;
+                float radius=experiment==10?1.65f+v/14400f:experiment==11?3.9f*v/max(100f,v):.95f+v*.006f;
+                float size=experiment==10?1.35f:experiment==15?.25f+secondary*.001f:min(.3f,radius*.35f);
                 oval(g,experiment==10?0xff258bfa:0xffffb949,0,0,size,size,size,0);
                 g.glRotatef(30,1,0,0);
                 orbit(g,radius,0xff91c7ed);
                 if(experiment==11){
-                    float earth=3.9f*(float)sqrt(100/3000.);
+                    float earth=390f/max(100f,v);
+                    double au=v/100.,fraction=(seconds%12)/12.;
+                    double sweep=2*PI*LabPhysics.transferDays(au)/365.256;
                     orbit(g,earth,0xff59bdff);
-                    oval(g,0xff4fbafa,-earth,0,.13f,.13f,.13f,0);
+                    for(int planet=0;planet<2;planet++){
+                        double angle=planet==0?sweep*fraction:PI+sweep*(fraction-1)/pow(au,1.5);
+                        float distance=planet==0?earth:radius;
+                        float scale=min(.13f,distance*.24f);
+                        g.glPushMatrix();
+                        g.glTranslatef(-distance*(float)cos(angle),0,distance*(float)sin(angle));
+                        oval(g,planet==0?0xff4fbafa:0xffff8c60,0,0,scale,scale,scale,0);
+                        g.glPopMatrix();
+                    }
                     g.glPushMatrix();g.glTranslatef((radius-earth)/2,0,0);
                     g.glScalef((radius+earth)/2,1,(float)sqrt(earth*radius));
                     orbit(g,1,0xffffe9af);g.glPopMatrix();
-                }
-                if(experiment==11){
-                    // Sweep the transfer half-ellipse from departure to arrival.
-                    float earth=3.9f*(float)sqrt(100/3000.);
-                    double phase=PI*((seconds%12)/12.);
+                    double phase=LabPhysics.transferAngle(au,fraction);
                     g.glTranslatef((radius-earth)/2-(radius+earth)/2*(float)cos(phase),0,(float)(sqrt(radius*earth)*sin(phase)));
                 }else{
                     double period=experiment==10?LabPhysics.minutes(v)/10:12*pow(v/100.,1.5);
                     g.glRotatef((float)(360*seconds/period),0,1,0);
                     g.glTranslatef(radius,0,0);
                 }
-                oval(g,0xff6fe5ac,0,0,.2f,.2f,.2f,0);
+                float marker=experiment==11?.06f:.2f;
+                oval(g,0xff6fe5ac,0,0,marker,marker,marker,0);
                 break;
             }
             case 12:

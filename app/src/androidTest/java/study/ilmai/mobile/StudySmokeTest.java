@@ -153,6 +153,29 @@ public class StudySmokeTest {
             });
         }
     }
+    @Test public void encryptedAccountRoundTrip()throws Exception{
+        android.content.Context base=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String sandbox="switch-test-"+java.util.UUID.randomUUID();
+        android.content.Context context=new android.content.ContextWrapper(base){
+            @Override public android.content.SharedPreferences getSharedPreferences(String name,int mode){
+                return base.getSharedPreferences(sandbox,mode);
+            }
+        };
+        try{
+            org.json.JSONObject first=obj("user",obj("id","alpha"),"access_token","a","refresh_token","one");
+            org.json.JSONObject second=obj("user",obj("id","beta"),"access_token","b","refresh_token","two");
+            new SecureStore(context).put("session",first.toString());
+            StudyApi api=new StudyApi(context);
+            assertEquals("alpha",api.id());
+            api.activate("alpha",second);
+            assertEquals("beta",new StudyApi(context).id());
+            try{api.activate("alpha",first);fail("Stale switch accepted");}catch(java.io.IOException expected){}
+            try{api.activate("beta",obj("user",obj("id","alpha")));fail("Incomplete session accepted");}catch(java.io.IOException expected){}
+            assertEquals("beta",new StudyApi(context).id());
+            api.activate("beta",first);
+            assertEquals("alpha",new StudyApi(context).id());
+        }finally{base.deleteSharedPreferences(sandbox);}
+    }
     @Test public void paperRender()throws Exception{
         List<Practice.Item> questions=Collections.singletonList(new Practice.Item("Short","پودے خوراک کیسے بناتے ہیں؟",new String[0],"Photosynthesis",3));
         for(boolean key:new boolean[]{false,true}){

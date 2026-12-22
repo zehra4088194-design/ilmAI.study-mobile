@@ -165,7 +165,7 @@ final class Labs {
             String s="";
             switch(i){
                 case 0:s=format("%d km · %.2f km/s · orbit %.1f min",v,orbitalSpeed(v),minutes(v));break;
-                case 1:s=format("%.2f AU · transfer %.1f days · phase %.1f°",x,transferDays(x),180-360*transferDays(x)/(365.256*Math.pow(x,1.5)));break;
+                case 1:s=format("%.2f AU · transfer %.1f days · phase %.1f° · Δv %.2f km/s",x,transferDays(x),Math.IEEEremainder(180-360*transferDays(x)/(365.256*Math.pow(x,1.5)),360),transferDeltaV(x));break;
                 case 2:s=format("Mass ratio %d · %d s · ideal Δv %.2f km/s",v,w,rocket(v,w)/1000);break;
                 case 3:s=format("%.2fc · γ %.3f · %.2f Earth years for %d ship years",x,gamma(x),gamma(x)*w,w);break;
                 case 4:s=format("%d Suns · event horizon %.1f km",v,schwarzschild(v));break;
@@ -178,6 +178,6 @@ final class Labs {
         slider(labels[i],low[i],maximum[i],values[i],v->{values[i]=v;draw.run();});
         if(other[i]>0)slider(second[i],i==6?380:1,i==6?750:500,other[i],v->{other[i]=v;draw.run();});
         draw.run();
-        a.note(new String[]{"Circular Earth orbit without atmospheric drag.","Half an ellipse from Earth to a circular coplanar orbit. Phase is measured at departure.","The ideal rocket equation excludes gravity and drag losses.","Constant velocity between inertial frames. Acceleration is ignored.","Schwarzschild radius for a non-rotating black hole.","Flux falls with the square of orbital radius. Atmospheres also affect temperature.","Rayleigh criterion for a circular aperture without atmospheric seeing.","Newtonian circular motion around a spherical mass distribution."}[i]);
+        a.note(new String[]{"Circular Earth orbit without atmospheric drag.","Half an ellipse from Earth to a circular coplanar orbit. Blue is Earth, orange is the destination and green is the spacecraft. Phase is measured at departure. Δv includes both burns and excludes planetary gravity.","The ideal rocket equation excludes gravity and drag losses.","Constant velocity between inertial frames. Acceleration is ignored.","Schwarzschild radius for a non-rotating black hole.","Flux falls with the square of orbital radius. Atmospheres also affect temperature.","Rayleigh criterion for a circular aperture without atmospheric seeing.","Newtonian circular motion around a spherical mass distribution."}[i]);
     }
 }

@@ -1,0 +1,24 @@
+name: Check Study production API
+on: workflow_dispatch
+permissions: {}
+jobs:
+  production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check public web health
+        run: |
+          curl --silent --show-error --fail --max-time 20 https://ilmai.study/api/health |
+            jq -e '.service=="ilm-ai-web" and .status=="ok"'
+      - name: Verify native routes require login
+        if: always()
+        run: |
+          # Empty unauthenticated requests cannot specify or modify a record.
+          for request in GET:competitions PATCH:admin-music-songs PATCH:admin-chapters; do
+            code=$(curl -sS --max-time 15 -o response.json -w '%{http_code}' \
+              -X "${request%:*}" "https://ilmai.study/api/mobile/action/${request#*:}")
+            if [[ "$code" != 401 ]] || ! jq -e '.error=="Login required"' response.json >/dev/null; then
+              echo "::error::$request returned HTTP $code instead of the mobile login challenge"
+              exit 1
+            fi
+          done

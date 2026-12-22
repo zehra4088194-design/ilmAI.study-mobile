@@ -148,6 +148,13 @@ const handlers:Record<string,(r: NextRequest)=>Promise<Response>>={
     }
     return response;
   },
+  'PATCH admin-chapters': async r => (await import('@/app/api/admin/chapters/[id]/route')).PATCH(r, {params:Promise.resolve({id:z.string().uuid().parse(r.nextUrl.searchParams.get('id'))})}),
+  'PATCH admin-topics': async r => (await import('@/app/api/admin/topics/[id]/route')).PATCH(r, {params:Promise.resolve({id:z.string().uuid().parse(r.nextUrl.searchParams.get('id'))})}),
+  'PATCH admin-lectures': async r => (await import('@/app/api/admin/lectures/[id]/route')).PATCH(r, {params:Promise.resolve({id:z.string().uuid().parse(r.nextUrl.searchParams.get('id'))})}),
+  'PATCH admin-library-resources': async r => (await import('@/app/api/admin/library-resources/[id]/route')).PATCH(r, {params:Promise.resolve({id:z.string().uuid().parse(r.nextUrl.searchParams.get('id'))})}),
+  'PATCH admin-past-papers': async r => (await import('@/app/api/admin/past-papers/[id]/route')).PATCH(r, {params:Promise.resolve({id:z.string().uuid().parse(r.nextUrl.searchParams.get('id'))})}),
+  'POST admin-music-songs': async r => (await import('@/app/api/admin/music-songs/route')).POST(r),
+  'PATCH admin-music-songs': async r => (await import('@/app/api/admin/music-songs/route')).PATCH(r),
   'GET admin-topics': async r => (await import('@/app/api/admin/topics/route')).GET(r),
   'POST admin-topics': async r => (await import('@/app/api/admin/topics/route')).POST(r),
   'GET admin-questions': async () => (await import('@/app/api/admin/questions/route')).GET(),
