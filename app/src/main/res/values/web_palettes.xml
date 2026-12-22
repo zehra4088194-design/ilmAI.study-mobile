@@ -1,0 +1,202 @@
+<resources>
+    <integer-array name="dark_light">
+        <item>0xffecebf4</item>
+        <item>0xff1b1830</item>
+        <item>0xff5f5b7b</item>
+        <item>0xffcac8da</item>
+        <item>0xffffffff</item>
+        <item>0xff611bda</item>
+        <item>0xffe0deed</item>
+        <item>0xffffffff</item>
+    </integer-array>
+    <integer-array name="dark_dark">
+        <item>0xff0b0916</item>
+        <item>0xfff8fafc</item>
+        <item>0xffa3b0c2</item>
+        <item>0xff2c273f</item>
+        <item>0xff151122</item>
+        <item>0xffb074f1</item>
+        <item>0xff201c30</item>
+        <item>0xff0f0c1d</item>
+    </integer-array>
+    <integer-array name="light_light">
+        <item>0xfff6f2ea</item>
+        <item>0xff0f1729</item>
+        <item>0xff5b657b</item>
+        <item>0xffdfdde9</item>
+        <item>0xfffbf9f4</item>
+        <item>0xff7d3eea</item>
+        <item>0xffefedf7</item>
+        <item>0xffffffff</item>
+    </integer-array>
+    <integer-array name="light_dark">
+        <item>0xff090812</item>
+        <item>0xfff8fafc</item>
+        <item>0xff94a3b8</item>
+        <item>0xff201d30</item>
+        <item>0xff100d1c</item>
+        <item>0xff9c6cef</item>
+        <item>0xff1b172b</item>
+        <item>0xffffffff</item>
+    </integer-array>
+    <integer-array name="theme_blue_light">
+        <item>0xffedf3f8</item>
+        <item>0xff112136</item>
+        <item>0xff58697e</item>
+        <item>0xffc6d3dc</item>
+        <item>0xffffffff</item>
+        <item>0xff1488f5</item>
+        <item>0xffdce7ef</item>
+        <item>0xffffffff</item>
+    </integer-array>
+    <integer-array name="theme_blue_dark">
+        <item>0xff0f1a2a</item>
+        <item>0xfff1f5f9</item>
+        <item>0xffafbdca</item>
+        <item>0xff324258</item>
+        <item>0xff162436</item>
+        <item>0xff59a0f8</item>
+        <item>0xff1f2e42</item>
+        <item>0xff0d1926</item>
+    </integer-array>
+    <integer-array name="theme_copper_light">
+        <item>0xfff6eee5</item>
+        <item>0xff35271d</item>
+        <item>0xff7e6b5d</item>
+        <item>0xffcfc3b4</item>
+        <item>0xfffdfaf7</item>
+        <item>0xffbc5b1a</item>
+        <item>0xffe8dfd3</item>
+        <item>0xffffffff</item>
+    </integer-array>
+    <integer-array name="theme_copper_dark">
+        <item>0xff191410</item>
+        <item>0xfff8f4ed</item>
+        <item>0xffc4baab</item>
+        <item>0xff483e37</item>
+        <item>0xff241e19</item>
+        <item>0xfff7984a</item>
+        <item>0xff312a25</item>
+        <item>0xff191410</item>
+    </integer-array>
+    <integer-array name="theme_forest_light">
+        <item>0xffeff4eb</item>
+        <item>0xff1a2e24</item>
+        <item>0xff587466</item>
+        <item>0xffc4cfba</item>
+        <item>0xfffafcf8</item>
+        <item>0xff228155</item>
+        <item>0xffe0e8d9</item>
+        <item>0xffffffff</item>
+    </integer-array>
+    <integer-array name="theme_forest_dark">
+        <item>0xff0d1712</item>
+        <item>0xfff4f8f2</item>
+        <item>0xffb5c4ab</item>
+        <item>0xff364a40</item>
+        <item>0xff15231c</item>
+        <item>0xff5ccc8b</item>
+        <item>0xff213029</item>
+        <item>0xff0d1712</item>
+    </integer-array>
+    <integer-array name="theme_ice_light">
+        <item>0xffecf5f8</item>
+        <item>0xff132534</item>
+        <item>0xff586d7e</item>
+        <item>0xffc3d3da</item>
+        <item>0xfffbfdfe</item>
+        <item>0xff138bc3</item>
+        <item>0xffd9e7ed</item>
+        <item>0xffffffff</item>
+    </integer-array>
+    <integer-array name="theme_ice_dark">
+        <item>0xff0d141c</item>
+        <item>0xfff0f7fa</item>
+        <item>0xffaec3cb</item>
+        <item>0xff344251</item>
+        <item>0xff151e28</item>
+        <item>0xff62c9f8</item>
+        <item>0xff212b36</item>
+        <item>0xff0d141c</item>
+    </integer-array>
+    <integer-array name="theme_midnight_light">
+        <item>0xfff5f3f0</item>
+        <item>0xff1f2532</item>
+        <item>0xff636a7e</item>
+        <item>0xffd3cdc5</item>
+        <item>0xffffffff</item>
+        <item>0xff314668</item>
+        <item>0xffe9e4dd</item>
+        <item>0xffffffff</item>
+    </integer-array>
+    <integer-array name="theme_midnight_dark">
+        <item>0xff101114</item>
+        <item>0xfff8f6f2</item>
+        <item>0xffc0bcaf</item>
+        <item>0xff383c42</item>
+        <item>0xff191b1f</item>
+        <item>0xfff6ae31</item>
+        <item>0xff232529</item>
+        <item>0xff171717</item>
+    </integer-array>
+    <integer-array name="theme_paper_light">
+        <item>0xfff0ebe0</item>
+        <item>0xff191f2f</item>
+        <item>0xff5c657a</item>
+        <item>0xffcec7b6</item>
+        <item>0xfff6f3ea</item>
+        <item>0xff2463eb</item>
+        <item>0xffe5dfd1</item>
+        <item>0xffffffff</item>
+    </integer-array>
+    <integer-array name="theme_paper_dark">
+        <item>0xff242019</item>
+        <item>0xfff3f1ec</item>
+        <item>0xffc0bbaf</item>
+        <item>0xff4a433a</item>
+        <item>0xff2f2a22</item>
+        <item>0xff6aa2f0</item>
+        <item>0xff3a342c</item>
+        <item>0xff131a2b</item>
+    </integer-array>
+    <integer-array name="theme_pink_light">
+        <item>0xfff1dade</item>
+        <item>0xff351820</item>
+        <item>0xff7d5963</item>
+        <item>0xffd3b1b6</item>
+        <item>0xfff7e8eb</item>
+        <item>0xffc52068</item>
+        <item>0xffeed3d7</item>
+        <item>0xffffffff</item>
+    </integer-array>
+    <integer-array name="theme_pink_dark">
+        <item>0xff201318</item>
+        <item>0xfff7eeef</item>
+        <item>0xffc6b3b7</item>
+        <item>0xff47333b</item>
+        <item>0xff2c1b21</item>
+        <item>0xfff06a9c</item>
+        <item>0xff36262c</item>
+        <item>0xff201318</item>
+    </integer-array>
+    <integer-array name="theme_sunset_light">
+        <item>0xfff9f0e6</item>
+        <item>0xff37231b</item>
+        <item>0xff81665a</item>
+        <item>0xffdac6b4</item>
+        <item>0xfffefaf6</item>
+        <item>0xffdd532c</item>
+        <item>0xffefe0d2</item>
+        <item>0xffffffff</item>
+    </integer-array>
+    <integer-array name="theme_sunset_dark">
+        <item>0xff1a120f</item>
+        <item>0xfff9f6f0</item>
+        <item>0xffc9bdb1</item>
+        <item>0xff4a3c36</item>
+        <item>0xff261c17</item>
+        <item>0xfff58766</item>
+        <item>0xff332824</item>
+        <item>0xff1a120f</item>
+    </integer-array>
+</resources>

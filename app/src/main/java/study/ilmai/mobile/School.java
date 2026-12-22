@@ -1,11 +1,6 @@
 package study.ilmai.mobile;
 
-import android.webkit.*;
 import android.widget.*;
-import android.net.Uri;
-import android.view.ViewGroup;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.io.*;
 import java.util.*;
 import org.json.*;
 import static study.ilmai.mobile.StudyApi.*;
@@ -212,7 +207,8 @@ final class School {
         }else{
             go("Teacher paper studio",()->a.practice.books(true));
             go("Teacher AI tools",()->a.tools.prompt("teacher","Classroom assistant","Class and instructions","input"));
-            a.link("Full administration on web",()->a.external(school?"/school-admin":"/college-admin"));
+            if("admin".equals(role)||"owner".equals(role))go("Administration",()->administration(kind,org,name));
+
         }
         a.section("Classes");
         a.task(()->api.rows(kind+(student?"_enrollments":"_sections"),student?q+"&select=section_id,roll_number&status=eq.active":scope+"&is_active=eq.true&select=id,name&order=name"),classes->{
@@ -223,6 +219,122 @@ final class School {
                 a.section(str(item,"name","Roll "+item.optString("roll_number")));
                 go("Timetable",()->list("Weekly timetable",school?"school_timetable_entries":"college_timetable_slots",where+"&select=day_of_week,starts_at,ends_at,room,"+(school?"subject_name":"course_name")+"&order=day_of_week,starts_at",school?"subject_name":"course_name","day_of_week","starts_at","ends_at","room"));
                 go("Assignments",()->assignments(kind,where,student));
+                if(Arrays.asList("owner","admin","teacher").contains(role)){
+                    go("Create assignment",()->createAssignment(kind,org,id));
+                    go("Mark attendance",()->register(kind,org,id,java.time.LocalDate.now().toString()));
+                }
+            }
+        });
+    }
+    void administration(String kind,String org,String name){
+        a.page("Administration",name);
+        String scope="organization_id=eq."+enc(org);
+        go("Manage campuses",()->campuses(kind,org));
+        go("Memberships",()->list("Members",kind+"_memberships",scope+"&select=member_role,status,profile_id&order=member_role","member_role","status","profile_id"));
+        go("Attendance register",()->list("Attendance",kind+"_attendance_records",scope+"&select=student_id,attendance_date,status,remarks&order=attendance_date.desc","attendance_date","student_id","status","remarks"));
+        go("Exam marks",()->list("Exam marks",kind+"_exam_marks",scope+"&select=student_id,marks_obtained,is_absent,remarks,entered_at&order=entered_at.desc","marks_obtained","student_id","is_absent","remarks"));
+        go("Fee invoices",()->list("Invoices",kind+"_fee_invoices",scope+"&select=voucher_number,total_amount,paid_amount,due_date,status&order=due_date.desc","voucher_number","total_amount","paid_amount","due_date","status"));
+        go("Institution directory",()->{
+            a.page("Find institutions","Search schools and colleges");
+            EditText query=a.field("Name","",1);
+            LinearLayout results=a.col();
+            a.btn("Search",()->{
+                String q=val(query);
+                if(q.length()<2){a.toast("Enter at least two characters.");return;}
+                a.task(()->api.get("directory?q="+enc(q)).getJSONObject("data").getJSONArray("results"),items->{
+                    results.removeAllViews();
+                    if(items.length()==0)a.cardInto(results,"No institutions found",q,null);
+                    for(int i=0;i<items.length();i++){
+                        JSONObject item=row(items,i);
+                        a.cardInto(results,item.getString("name"),item.getString("institutionType")+" · "+array(item,"campuses").length()+" campuses",null);
+                    }
+                });
+            });
+            a.put(results);
+        });
+        go("Publish notice",()->{
+            a.page("New notice",name);
+            EditText title=a.field("Title","",1),body=a.field("Message","",6);
+            Spinner priority=a.select("Priority",new String[]{"normal","important","urgent"},"normal");
+            a.btn("Publish",()->{
+                if(val(title).isEmpty()||val(body).isEmpty()){a.toast("Enter a title and message.");return;}
+                JSONObject notice=obj("organization_id",org,"title",val(title),"body",val(body),"priority",choose(priority),"created_by",a.owner,"published_at",java.time.Instant.now().toString());
+                a.confirm("Publish to "+name+"?","Students, parents, teachers and staff will see this notice.","Publish",()->
+                    a.task(()->api.write(kind+"_announcements",null,notice),ok->{a.toast("Notice published");a.back();}));
+            });
+        });
+    }
+    void campuses(String kind,String org){
+        a.page("Campuses","Institution administration");
+        go("Create campus",()->{
+            a.page("New campus","Enter the details of the campus");
+            EditText name=a.field("Name","",1),code=a.field("Campus code","",1),address=a.field("Address","",2),phone=a.field("Phone","",1);
+            a.btn("Create campus",()->{
+                if(val(name).isEmpty()||val(code).isEmpty()){a.toast("Enter a campus name and code.");return;}
+                JSONObject payload=obj("organization_id",org,"name",val(name),"code",val(code),"address",val(address),"phone",val(phone));
+                a.confirm("Create campus?",val(name)+" · "+val(code),"Create",()->
+                    a.task(()->api.write(kind+"_campuses",null,payload),ok->a.back()));
+            });
+        });
+        a.task(()->api.rows(kind+"_campuses","organization_id=eq."+enc(org)+"&select=name,code,address,phone,email,is_active&order=name"),items->{
+            if(items.length()==0)a.note("No campuses yet.");
+            for(int i=0;i<items.length();i++){
+                JSONObject item=row(items,i);
+                a.card(item.getString("name")+" · "+item.getString("code"),str(item,"address","")+"\n"+str(item,"phone","")+" "+str(item,"email","")+(item.optBoolean("is_active")?"":" · inactive"),null);
+            }
+        });
+    }
+    void createAssignment(String kind,String org,String section){
+        a.page("New assignment","This class only");
+        EditText title=a.field("Title","",1),instructions=a.field("Instructions","",4),due=a.field("Due date (YYYY-MM-DD)","",1),marks=a.field("Maximum marks","",1);
+        a.btn("Assign to class",()->{
+            if(val(title).isEmpty()){a.toast("Enter an assignment title.");return;}
+            String deadline=null;
+            int maximum;
+            try{
+                if(!val(due).isEmpty())deadline=java.time.LocalDate.parse(val(due)).atTime(23,59).atZone(java.time.ZoneId.systemDefault()).toInstant().toString();
+                maximum=Integer.parseInt(val(marks));
+                if(maximum<=0)throw new NumberFormatException();
+            }catch(java.time.DateTimeException|NumberFormatException e){a.toast("Check the date and enter positive marks.");return;}
+            JSONObject payload=obj("organization_id",org,"section_id",section,"title",val(title),"instructions",val(instructions),"max_marks",maximum,"due_at",deadline,"created_by",a.owner);
+            a.confirm("Publish assignment?",val(title),"Publish",()->a.task(()->api.write(kind.equals("school")?"school_homework":"college_assignments",null,payload),ok->a.back()));
+        });
+    }
+    void register(String kind,String org,String section,String date){
+        String scope="organization_id=eq."+enc(org)+"&section_id=eq."+enc(section);
+        a.page("Mark attendance",date);
+        EditText day=a.field("Date (YYYY-MM-DD)",date,1);
+        a.link("Load date",()->{
+            try{
+                String selected=java.time.LocalDate.parse(val(day)).toString();
+                a.replace(()->register(kind,org,section,selected));
+            }catch(java.time.DateTimeException invalid){a.toast("Enter a valid date.");}
+        });
+        String table=kind+"_attendance_records";
+        String number=kind.equals("school")?"admission_number":"registration_number";
+        a.task(()->new JSONArray[]{api.rows(kind+"_enrollments",scope+"&status=eq.active&select=student_id,roll_number,"+number+"&order=roll_number"),
+            api.rows(table,scope+"&attendance_date=eq."+date+"&select=id,student_id,status,remarks")},rows->{
+            Map<String,JSONObject> records=new HashMap<>();
+            for(int i=0;i<rows[1].length();i++){
+                JSONObject r=row(rows[1],i);
+                records.put(r.getString("student_id"),r);
+            }
+            if(rows[0].length()==0)a.note("No active students.");
+            for(int i=0;i<rows[0].length();i++){
+                JSONObject student=row(rows[0],i);
+                String id=student.getString("student_id"),label="Roll "+str(student,"roll_number","—")+" · "+student.optString(number);
+                JSONObject record=records.get(id);
+                a.card(label,str(record,"status","Unmarked")+"  "+str(record,"remarks",""),()->a.push(()->{
+                    a.page(label,date);
+                    Spinner status=a.select("Attendance",new String[]{"present","absent","late","excused","leave"},str(record,"status","present"));
+                    EditText note=a.field("Remarks",str(record,"remarks",""),2);
+                    a.btn("Save attendance",()->{
+                        String filter=record==null?null:scope+"&student_id=eq."+enc(id)+"&id=eq."+enc(record.optString("id"));
+                        JSONObject payload=obj("organization_id",org,"section_id",section,"student_id",id,"attendance_date",date,
+                            "status",choose(status),"remarks",val(note),"marked_by",a.owner,"marked_at",java.time.Instant.now().toString());
+                        a.task(()->api.write(table,filter,payload),ok->a.back());
+                    });
+                }));
             }
         });
     }
@@ -246,16 +358,21 @@ final class School {
         go("Academic assistant",()->a.tools.prompt("university","University tools","Topic and instructions","topic"));
         go("Project builder",()->a.tools.prompt("project","Project builder","Describe your project","one_liner"));
         go("Weekly routine",a.tools::planner);go("Research notes",a.tools::notes);go("Summarize a text",()->a.tools.prompt("summary","Summary","Text to summarize","text"));
-        a.link("University hub on web",()->a.external("/university-hub"));
+        go("University Hub",new ResourceLibrary(a,true)::home);
     }
     void games(){
-        a.page("Challenges","Play and practise");
+        a.page("Games","Play and practise");
+        go("Redline Rush: Ocean Run",this::redlineRush);
+        for (String[] game:new String[][]{{"quiz","Class MCQ Challenge"},{"dice","Logic Dice"},
+                {"memory","Memory Matrix"},{"ludo","Ludo Dice Room"}}) {
+            go(game[1],()->new GameRoom(a,game[0],game[1]).lobby());
+        }
         go("Quick maths",()->round(1,0));
         go("Class practice",()->a.practice.books(false));
-        go("Competitions",()->list("Competitions","competitions","select=title,starts_at,ends_at,description,xp_reward&scope=eq.global&order=starts_at.desc","title","description","starts_at","ends_at","xp_reward"));
-        a.link("Enter a live competition on web",()->a.external("/competitions"));
+        go("Competitions",new Competitions(a)::home);
         go("My achievements",this::achievements);go("Leaderboard",this::leaders);
     }
+    void redlineRush(){new Redline(a).menu();}
     void round(int turn,int score){
         a.page("Quick maths","Round "+Math.min(10,turn)+" / 10    ·    Score "+score);
         if(turn>10){a.card("You scored "+score+" / 10","Personal practice",null);a.btn("Play again",()->round(1,0));return;}
@@ -280,7 +397,7 @@ final class School {
         go("Islamic studies",()->list("Lessons","kids_islamic_lessons","select=title,category,content&order=title","title","category","content"));
         go("Mental maths",()->round(1,0));
         a.btn("Log today’s Quran practice",()->a.confirm("Did you practise today?","This records today’s activity on Study.","Yes, record",()->a.task(()->api.post("quran",obj()),r->a.toast(r.optBoolean("alreadyDone")?"Already recorded":"Practice recorded"))));
-        a.link("Live Quran classes on web",()->a.external("/quran"));
+        go("Quran classes",new StudyWorkspace(a)::quran);
     }
     void projects(){
         a.page("Projects","Interactive learning");
@@ -288,12 +405,11 @@ final class School {
         a.card("Plants","Explore leaves, plant cells and photosynthesis",()->a.push(()->project("plants")));
         go("AI project builder",()->a.tools.prompt("project","Project builder","Your project idea","one_liner"));
     }
-    void project(String slug){projectOverview(slug,false);}
-    void projectOverview(String slug,boolean failed){
+    void project(String slug){
         boolean plants="plants".equals(slug);
         a.page(plants?"Plants":"Space Exploration","Interactive project · available offline");
-        if(failed)a.note("The interactive renderer could not continue on this device. You can still read the lesson below or try again.");
-        a.btn(failed?"Try interactive 3D again":"Open interactive 3D",()->a.push(()->renderProject(slug)));
+        a.btn("Explore in 3D",()->a.push(()->new LessonScene(a,plants).open()));
+        go("Interactive labs",()->new Labs(a,plants).home());
         a.section(plants?"Quick lesson: plant life":"Quick lesson: our solar system");
         if(plants){
             a.card("Roots","Absorb water and mineral nutrients, and help anchor a plant.",null);
@@ -306,47 +422,5 @@ final class School {
             a.card("Outer planets","Jupiter and Saturn are gas giants; Uranus and Neptune are ice giants.",null);
             a.card("Beyond the planets","Asteroids, comets, dwarf planets and many other objects orbit the Sun.",null);
         }
-        a.link("Open project on Study web",()->a.external("/projects/"+slug));
-    }
-    @android.annotation.SuppressLint("SetJavaScriptEnabled")
-    void renderProject(String slug){
-        // Only bundled lessons are allowed. No account data or JS bridge enters the renderer.
-        a.page(slug.equals("plants")?"Plants":"Space Exploration","Interactive 3D");
-        String prefix="/project-experiences/"+slug+"/",domain="appassets.androidplatform.net";
-        try(InputStream ignored=a.getAssets().open(prefix.substring(1)+"index.html")){}
-        catch(IOException e){a.replace(()->projectOverview(slug,true));return;}
-        WebView view=new WebView(a);WebSettings settings=view.getSettings();
-        settings.setJavaScriptEnabled(true);settings.setAllowContentAccess(false);settings.setAllowFileAccess(false);
-        settings.setBlockNetworkLoads(true);settings.setDomStorageEnabled(false);
-        settings.setMediaPlaybackRequiresUserGesture(true);
-        int generation=a.epoch;AtomicBoolean released=new AtomicBoolean(false);
-        Runnable close=()->{
-            if(!released.compareAndSet(false,true))return;
-            if(view.getParent() instanceof ViewGroup)((ViewGroup)view.getParent()).removeView(view);
-            view.destroy();
-        };
-        Runnable fallback=()->a.ui.post(()->{if(a.valid(generation)){close.run();a.replace(()->projectOverview(slug,true));}});
-        view.setWebViewClient(new WebViewClient(){
-            public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}
-            @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
-                close.run();fallback.run();return true;
-            }
-            @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError error){
-                if(r.isForMainFrame())fallback.run();
-            }
-            public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
-                Uri u=r.getUrl();String p=u.getPath();
-                if("https".equals(u.getScheme())&&domain.equals(u.getHost())&&p!=null&&p.startsWith(prefix)&&!p.contains("..")&&!p.contains("\\")){
-                    String ext=MimeTypeMap.getFileExtensionFromUrl(u.toString());String mime=ext.equals("js")?"application/javascript":MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
-                    try{return new WebResourceResponse(mime==null?"application/octet-stream":mime,"UTF-8",a.getAssets().open(p.substring(1)));}
-                    catch(IOException ignored){}
-                }
-                return new WebResourceResponse("text/plain","UTF-8",403,"Denied",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
-            }
-        });
-        a.body.addView(view,-1,Math.max(a.dp(320),a.getResources().getDisplayMetrics().heightPixels-a.dp(240)));
-        a.release=close;
-        a.scroll.post(()->{if(a.valid(generation)&&!released.get()){ViewGroup.LayoutParams p=view.getLayoutParams();p.height=Math.max(a.dp(320),a.scroll.getHeight()-a.dp(20));view.setLayoutParams(p);}});
-        view.loadUrl("https://"+domain+prefix+"index.html");
     }
 }

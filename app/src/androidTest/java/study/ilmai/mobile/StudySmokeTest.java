@@ -55,8 +55,51 @@ public class StudySmokeTest {
                 field(a.body,"Search tools and modules").setText("zzz-invalid");
                 assertNotNull(find(a.body,"No tools match your search."));
                 a.push(()->a.school.project("plants"));
-                assertNotNull(find(a.body,"Open interactive 3D"));
+                assertNotNull(find(a.body,"Explore in 3D"));
                 assertNotNull(find(a.body,"Roots"));
+            });
+        }
+    }
+    @Test public void nativeGameAndLessonControls(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->{
+                a.root("Games",a.school::redlineRush);
+                for(String mode:Race.MODES)assertNotNull(mode,find(a.body,mode));
+                find(a.body,"Garage · Vortex GT").performClick();
+                assertNotNull(find(a.body,"Vector XR"));
+                a.back();
+                find(a.body,"Race Solara XR").performClick();
+                assertTrue(a.body.getChildAt(0) instanceof OceanRun);
+                find(a.body,"START").performClick();
+                find(a.body,"PAUSE").performClick();
+                assertNotNull(find(a.body,"RESUME"));
+                a.root("Study",()->a.school.project("plants"));
+                find(a.body,"Explore in 3D").performClick();
+                assertTrue(a.body.getChildAt(0) instanceof LessonScene);
+                find(a.body,"Next").performClick();
+                assertNotNull(find(a.body,"Stem"));
+                a.root("Study",()->a.school.project("space-exploration"));
+                find(a.body,"Explore in 3D").performClick();
+                find(a.body,"Previous").performClick();
+                assertNotNull(find(a.body,"Neptune"));
+            });
+        }
+    }
+    @Test public void nativeLabsAndOfflineCodex(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->{
+                a.root("Study",()->a.school.project("plants"));
+                find(a.body,"Interactive labs").performClick();
+                for(String lab:Labs.PLANT)assertNotNull(lab,find(a.body,lab));
+                find(a.body,Labs.PLANT[0]).performClick();
+                assertTrue(a.body.getChildAt(0) instanceof LessonScene);
+                find(a.body,"Viva · English").performClick();
+                assertNotNull(find(a.header,"Viva · 5 questions"));
+                a.root("Study",()->a.school.project("space-exploration"));
+                find(a.body,"Interactive labs").performClick();
+                for(String lab:Labs.SPACE)assertNotNull(lab,find(a.body,lab));
+                find(a.body,"Space codex · 454 entries").performClick();
+                assertNotNull(find(a.body,"More entries"));
             });
         }
     }
@@ -103,8 +146,8 @@ public class StudySmokeTest {
                 a.push(a.tools::planner);assertNotNull(find(a.body,"Add to today"));a.back();
                 a.push(a.school::projects);assertNotNull(find(a.body,"Plants"));
                 try{
-                    for(String slug:new String[]{"plants","space-exploration"}){
-                        try(java.io.InputStream in=a.getAssets().open("project-experiences/"+slug+"/index.html")){assertTrue(in.read()>=0);}
+                    for(String slug:new String[]{"plant","codex"}){
+                        try(java.io.InputStream in=a.getAssets().open(slug+".json")){assertTrue(in.read()>=0);}
                     }
                 }catch(Exception e){throw new AssertionError(e);}
             });

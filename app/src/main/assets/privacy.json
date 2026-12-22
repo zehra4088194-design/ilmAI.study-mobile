@@ -1,0 +1,96 @@
+{
+  "title": "Privacy Policy",
+  "description": "Effective August 2, 2026. This Privacy Policy explains how ilm AI collects, uses, protects, and retains user data when you use the website, dashboard, AI features, payments, parent tools, and advertising-supported pages.",
+  "sections": [
+    {
+      "title": "What we collect",
+      "bullets": [
+        "Account data such as name, email address, board, grade, and subscription tier.",
+        "Learning activity such as quiz attempts, notes, routines, bookmarks, flashcards, and progress records.",
+        "Parent-linking data, messages, and attachments when parent dashboard features are used.",
+        "Payment-related metadata required for provider verification and subscription management."
+      ]
+    },
+    {
+      "title": "How we use your data",
+      "bullets": [
+        "To operate the account, personalize the dashboard, and provide academic recommendations.",
+        "To give AI tools better context, such as board, grade, and selected subjects.",
+        "For subscription activation, billing verification, and abuse prevention.",
+        "To diagnose support issues and improve the platform."
+      ]
+    },
+    {
+      "title": "Spam and abuse protection",
+      "paragraphs": [
+        "Public forms and sensitive account actions may use Google reCAPTCHA v3 to assess whether a request is likely to be legitimate. It works in the background and may process technical signals such as the IP address, browser information, page context, and interaction data under Google's Privacy Policy and Terms of Service.",
+        "We use the resulting risk score for security and abuse prevention. The private reCAPTCHA secret is stored only on the server."
+      ],
+      "links": [
+        {
+          "href": "https://policies.google.com/privacy",
+          "label": "Google Privacy Policy",
+          "external": true
+        },
+        {
+          "href": "https://policies.google.com/terms",
+          "label": "Google Terms of Service",
+          "external": true
+        }
+      ]
+    },
+    {
+      "title": "Advertising and third-party vendors",
+      "paragraphs": [
+        "Free pages on ilm AI, including the public study guides, blog, and parts of the student dashboard, are supported by advertising. We use Google AdSense, a third-party advertising service operated by Google, to display ads on these pages.",
+        "Third-party vendors, including Google, use cookies to serve ads based on your prior visits to this website or other websites. Google's use of advertising cookies enables it and its partners to serve ads to you based on your visits to this site and/or other sites on the internet.",
+        "You can opt out of personalized advertising by visiting Google Ads Settings or www.aboutads.info. You can also turn advertising off entirely in ilm AI Cookie Settings; when advertising is off, Google ad units are not loaded on your device.",
+        "Our own promotional banners for ilmai.store follow the same rule and are not loaded unless advertising is allowed. We do not sell your personal data, and your study activity, notes, and AI conversations are never shared with advertising partners."
+      ],
+      "links": [
+        {
+          "href": "https://policies.google.com/technologies/partner-sites",
+          "label": "How Google uses information from sites that use its services",
+          "external": true
+        },
+        {
+          "href": "https://www.google.com/settings/ads",
+          "label": "Google Ads Settings (opt out of personalized ads)",
+          "external": true
+        },
+        {
+          "href": "https://www.aboutads.info/choices/",
+          "label": "Digital Advertising Alliance opt-out",
+          "external": true
+        }
+      ]
+    },
+    {
+      "title": "Who processes sensitive AI data",
+      "paragraphs": [
+        "Private service credentials are never exposed directly in the browser or public frontend.",
+        "Intelligent and document-processing requests use secure server-side services. Approved service providers may process a request only to generate its response."
+      ]
+    },
+    {
+      "title": "Data storage and protection",
+      "bullets": [
+        "User records are stored in secure backend services.",
+        "Private attachments and parent-linked files use protected storage access rules.",
+        "Recent parent and student chats remain in live storage for 2 days, then move to compressed private archive storage.",
+        "Archived conversations and shared files remain accessible only to their authenticated participants.",
+        "Temporary scans and processing files are deleted after 2 days.",
+        "We use technical safeguards to limit unauthorized access, misuse, and accidental disclosure."
+      ]
+    },
+    {
+      "title": "User choices",
+      "bullets": [
+        "You can update your profile data.",
+        "You can request account deletion or data removal through support.",
+        "You can reopen Cookie Settings from the website footer and change optional analytics, marketing, or study-email preferences.",
+        "You can contact us directly about advertising, marketing, support communication, or privacy questions."
+      ]
+    }
+  ]
+}

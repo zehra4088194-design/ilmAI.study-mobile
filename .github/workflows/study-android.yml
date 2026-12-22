@@ -94,7 +94,8 @@ jobs:
           path: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/bundle/release/*.aab
-            app/build/generated/studyLessons/project-experiences/
+            app/src/main/assets/plant.json
+            app/src/main/assets/codex.json
             gradlew
             gradlew.bat
             gradle/wrapper/*

@@ -1,0 +1,45 @@
+{
+  "title": "Terms of Service",
+  "description": "These Terms of Service define the rules for using the ilm AI platform, AI tools, subscriptions, parent features, and website. Using the platform means you agree to these rules.",
+  "sections": [
+    {
+      "title": "Use of the platform",
+      "bullets": [
+        "ilm AI is designed to provide educational support.",
+        "You will use your account lawfully and honestly.",
+        "You will not attempt to access another user's account or data without authorization.",
+        "You will not use the platform for spam, abuse, cheating automation, or harmful activity."
+      ]
+    },
+    {
+      "title": "AI-generated content",
+      "bullets": [
+        "AI responses provide guidance and are not a substitute for final academic or professional advice.",
+        "Students must review their work and use AI responsibly according to their academic policy.",
+        "We continuously improve response quality, but cannot guarantee absolute correctness for every output."
+      ]
+    },
+    {
+      "title": "Subscriptions and billing",
+      "bullets": [
+        "Paid plans include feature access, quotas, and limits.",
+        "Billing and payment processing may be handled by external providers.",
+        "If payment fraud, abuse, or reversal is detected, account features may be temporarily restricted."
+      ]
+    },
+    {
+      "title": "Suspension and termination",
+      "bullets": [
+        "We may suspend or terminate abusive, fraudulent, or policy-violating accounts.",
+        "You can request account closure through support."
+      ]
+    },
+    {
+      "title": "Service changes",
+      "paragraphs": [
+        "ilm AI may update its features, pricing, limits, supported tools, and platform behavior over time.",
+        "We will try to provide reasonable communication about major operational changes."
+      ]
+    }
+  ]
+}

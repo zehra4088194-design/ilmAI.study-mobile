@@ -26,7 +26,7 @@ final class StudyTools {
         EditText query=a.field("Search tools and modules","",1);
         a.pair("My account",()->a.push(a::account),"Downloads",()->a.push(a.vault::offline));
         ArrayList<Module> modules=new ArrayList<>();
-        String learn="Learn and prepare",work="Your workspace",community="Connect",more="More on Study web";
+        String learn="Learn and prepare",work="Your workspace",community="Connect";
         if(a.teacher())modules.add(new Module(learn,"Test Paper Studio","Teachers • create, edit and print",()->a.practice.books(true)));
         if(!a.parent())modules.add(new Module(learn,"Practice and full tests","MCQ, written questions and numericals",()->a.practice.books(false)));
         modules.add(new Module(learn,"Ask a Teacher","Post an academic question and read replies",this::doubts));
@@ -52,10 +52,40 @@ final class StudyTools {
         modules.add(new Module(community,"Games and competitions","Practice, rankings and challenges",a.school::games));
         modules.add(new Module(community,"Kids and Quran","Reading and daily practice",a.school::kids));
         modules.add(new Module(community,"Notifications","Your Study inbox",a.school::notifications));
-        modules.add(new Module(more,"Career Counselor","Open in your browser",()->a.external("/career")));
-        modules.add(new Module(more,"Avatar customizer","Open in your browser",()->a.external("/avatar")));
-        modules.add(new Module(more,"Live classes","Open in your browser",()->a.external("/live-class")));
-        modules.add(new Module(more,"Full Study dashboard","Open in your browser",()->a.external("/dashboard")));
+        modules.add(new Module("Study tools","Adaptive practice","",a.practice::adaptive));
+        modules.add(new Module("Study tools","Study routine","",this::planner));
+        modules.add(new Module("Study tools","Results","",this::quizResults));
+        modules.add(new Module("Study tools","Image generator","",()->prompt("image","Image generator","Describe the image","prompt")));
+        modules.add(new Module("Study tools","Essay writer","",()->prompt("essay","Essay writer","Topic","topic")));
+        modules.add(new Module("Study tools","Humanizer","",()->prompt("rewrite","Humanizer","Text to revise","text")));
+        modules.add(new Module("Study tools","Flashcards","",this::decks));
+        modules.add(new Module("Study tools","Bookmarks","",this::bookmarks));
+        modules.add(new Module("Study tools","Lectures","",a.vault::subjects));
+        modules.add(new Module("Study tools","Smart syllabus","",()->a.practice.books(a.teacher())));
+        modules.add(new Module("Study tools","Account settings","",a::account));
+        modules.add(new Module("Study tools","Achievements","",a.school::achievements));
+        modules.add(new Module("Study tools","Leaderboard","",a.school::leaders));
+        modules.add(new Module("Study tools","Study notes","",this::notes));
+        modules.add(new Module("Study tools","Progress analytics","Weekly study time and quiz scores",this::analytics));
+        StudyWorkspace workspace = new StudyWorkspace(a);
+        modules.add(new Module(learn,"Diagnostic test","Check your chapter mastery",workspace::diagnostic));
+        modules.add(new Module(learn,"AI insights","Personal learning roadmap",
+            workspace::insights));
+        modules.add(new Module(learn,"Career Counselor","Career recommendations",
+            workspace::career));
+        modules.add(new Module(learn,"Guess papers","Choose chapters or reopen a saved paper",workspace::guessPapers));
+        modules.add(new Module(learn,"MCQ practice","Select a book and chapter",()->a.practice.books(false)));
+        modules.add(new Module(work,"Portfolio","Edit your public profile",workspace::portfolio));
+        modules.add(new Module(work,"Avatar customizer","Manage equipment and coins",workspace::avatar));
+        modules.add(new Module(work,"Motivation","Daily study quotes",workspace::motivation));
+        modules.add(new Module(work,"Subscription","Plan and billing",a.services::billing));
+        if(a.teacher()) modules.add(new Module(work,"Teacher workspace","Tests and classes",new Classroom(a)::home));
+        if(!a.teacher()&&!a.parent()) modules.add(new Module(work,"Join class","Enter your teacher’s code",new Classroom(a)::home));
+        modules.add(new Module(work,"Class library","Subjects, resources and practice",new ResourceLibrary(a,false)::home));
+        modules.add(new Module(work,"University Hub","Degree programs and subjects",new ResourceLibrary(a,true)::home));
+        modules.add(new Module(work,"Rest and breaks","Relaxing sounds and playlists",workspace::rest));
+        modules.add(new Module(community,"Quran classes","My groups",workspace::quran));
+        modules.sort(Comparator.comparingInt(m->Arrays.asList(learn,work,"Study tools",community).indexOf(m.group)));
         LinearLayout list=a.col();a.put(list);
         Runnable render=()->{
             list.removeAllViews();String previous="";
@@ -219,6 +249,18 @@ final class StudyTools {
             },ok->a.toast("Saved"))));
         });
     }
+    byte[] photo(android.net.Uri uri,int limit)throws Exception{
+        BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
+        try(InputStream s=a.getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(s,null,o);}
+        if(o.outWidth<=0)throw new IOException("Select a valid image.");
+        o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>limit)o.inSampleSize*=2;
+        o.inJustDecodeBounds=false;Bitmap image;
+        try(InputStream s=a.getContentResolver().openInputStream(uri)){image=BitmapFactory.decodeStream(s,null,o);}
+        if(image==null)throw new IOException("Cannot open image.");
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();image.compress(Bitmap.CompressFormat.JPEG,88,bytes);image.recycle();
+        if(bytes.size()>7500000)throw new IOException("Image too large.");
+        return bytes.toByteArray();
+    }
     void scan(){
         a.page("Scan and solve","Send a question image to Study OCR and AI");
         Spinner kind=a.select("Material",new String[]{"textbook_page","handwritten","math","chemistry","biology","diagram"},"textbook_page");
@@ -227,16 +269,7 @@ final class StudyTools {
         a.btn("Choose question image",()->a.pick("image/*",uri->{
             String k=choose(kind),l=choose(lang);
             a.confirm("Send selected photo?","Study will process the image and generate an explanation.","Scan",()->a.task(()->{
-                BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
-                try(InputStream s=a.getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(s,null,o);}
-                if(o.outWidth<=0)throw new IOException("Select a valid image.");
-                o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>2400)o.inSampleSize*=2;
-                o.inJustDecodeBounds=false;Bitmap image;
-                try(InputStream s=a.getContentResolver().openInputStream(uri)){image=BitmapFactory.decodeStream(s,null,o);}
-                if(image==null)throw new IOException("Cannot open image.");
-                ByteArrayOutputStream bytes=new ByteArrayOutputStream();image.compress(Bitmap.CompressFormat.JPEG,88,bytes);image.recycle();
-                if(bytes.size()>7500000)throw new IOException("Image too large.");
-                return api.scan(bytes.toByteArray(),k,l).getJSONObject("data");
+                return api.scan(photo(uri,2400),k,l).getJSONObject("data");
             },data->a.push(()->output("Solution",data.optString("ai_explanation")+"\n\nExtracted text\n"+data.optString("ocr_text")))));
         }));
     }
@@ -381,9 +414,83 @@ final class StudyTools {
         });
         String routine=a.read("weekly");if(routine!=null)a.note(routine);
     }
+    void quizResults(){
+        a.page("Quiz Results","Review your quiz history.");
+        a.link("Attempts on this device",()->a.push(a.practice::results));
+        String query=a.own()+"&status=eq.COMPLETED&order=completed_at.desc&limit=20"
+            +"&select=mode,completed_at,correct_count,score,questions";
+        a.task(()->api.rows("quiz_sessions",query),sessions->{
+            if(sessions.length()==0){
+                a.note("No quiz results yet");
+                a.btn("Start Practice",()->a.push(()->a.practice.books(false)));
+                return;
+            }
+            for(int i=0;i<sessions.length();i++){
+                JSONObject item=row(sessions,i);
+                int score=item.optInt("score");
+                String date=str(item,"completed_at","");
+                if(date.length()>=10)date=date.substring(0,10);
+                String detail=item.optInt("correct_count")+"/"+array(item,"questions").length()+" correct";
+                if(!date.isEmpty())detail=date+"  ·  "+detail;
+                LinearLayout card=a.card(str(item,"mode","Practice").replace('_',' ')+" Quiz",detail,null);
+                int color=score>=70?0xff16a34a:score>=50?0xffd97706:0xffdc2626;
+                TextView result=a.text(score+"%",18,color,true);
+                a.add(card,result,4);
+                ProgressBar bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
+                bar.setProgress(score);
+                bar.setProgressTintList(android.content.res.ColorStateList.valueOf(color));
+                a.add(card,bar,0);
+            }
+        },failure->{
+            a.note("Could not load quiz history.");
+            a.btn("Retry",this::quizResults);
+        });
+    }
+
+    void analytics(){
+        a.page("My Analytics","Study trends and quiz performance");
+        String student=enc(a.owner);
+        a.task(()->{
+            JSONArray weeks=api.rows("student_weekly_snapshots","student_id=eq."+student
+                +"&select=week_start,study_minutes,average_score,quizzes_completed&order=week_start.desc&limit=8");
+            JSONArray scores=api.rows("quiz_sessions","user_id=eq."+student
+                +"&select=score&status=eq.COMPLETED&score=not.is.null&order=completed_at.desc&limit=100");
+            return new JSONArray[]{weeks,scores};
+        },data->{
+            JSONArray weeks=data[0],scores=data[1];
+            double total=0;
+            for(int i=0;i<scores.length();i++)total+=row(scores,i).optDouble("score",0);
+            String average=scores.length()==0?"—":Math.round(total/scores.length())+"%";
+            a.dashboardRow(a.dashboardTile(String.valueOf(a.profile.optInt("xp")),"XP",a.accent,null),
+                a.dashboardTile(a.profile.optInt("streak")+" days","Streak",0xffea580c,null));
+            a.dashboardRow(a.dashboardTile(average,"Average score",a.accent,()->a.push(this::quizResults)),
+                a.dashboardTile(studyDuration(a.profile.optLong("total_study_time")),"Study time",0xff399de3,null));
+            a.link("Quiz Results ("+scores.length()+" scored)",()->a.push(this::quizResults));
+            a.section("Weekly progress");
+            if(weeks.length()==0)a.note("Your weekly summaries will appear here.");
+            for(int i=0;i<weeks.length();i++){
+                JSONObject week=row(weeks,i);
+                LinearLayout box=a.card("Week of "+week.optString("week_start"),
+                    week.optInt("study_minutes")+" min  ·  "+week.optInt("quizzes_completed")+" quizzes",null);
+                if(week.isNull("average_score"))continue;
+                int score=(int)Math.round(week.optDouble("average_score",0));
+                a.add(box,a.text("Average score  "+score+"%",14,a.ink,true),4);
+                ProgressBar bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
+                bar.setProgressTintList(android.content.res.ColorStateList.valueOf(a.accent));
+                bar.setProgress(score);
+                a.add(box,bar,0);
+            }
+        },failure->{
+            a.note("Could not load analytics.");
+            a.btn("Retry",this::analytics);
+            a.link("Quiz Results",()->a.push(this::quizResults));
+        });
+    }
+
     void progress(){
         a.page("My progress","Recent activity from Study");
-        a.pair("Results",()->a.push(a.practice::results),"Achievements",()->a.push(a.school::achievements));
+        a.link("My Analytics",()->a.push(this::analytics));
+        a.pair("Results",()->a.push(this::quizResults),"Achievements",()->a.push(a.school::achievements));
         a.task(()->api.rows("study_sessions",a.own()+"&select=date,type,duration,xp_earned&order=date.desc&limit=100"),list->{
             int xp=0;Map<String,Integer> counts=new LinkedHashMap<>();
             for(int i=0;i<list.length();i++){JSONObject s=row(list,i);String k=s.optString("type");xp+=s.optInt("xp_earned");counts.put(k,counts.getOrDefault(k,0)+1);}

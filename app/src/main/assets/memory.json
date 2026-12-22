@@ -1,0 +1,122 @@
+[
+  {
+    "prompt": "Force",
+    "answer": "Mass x acceleration",
+    "subject": "Physics"
+  },
+  {
+    "prompt": "Speed",
+    "answer": "Distance / time",
+    "subject": "Physics"
+  },
+  {
+    "prompt": "Density",
+    "answer": "Mass / volume",
+    "subject": "Physics"
+  },
+  {
+    "prompt": "Voltage unit",
+    "answer": "Volt",
+    "subject": "Physics"
+  },
+  {
+    "prompt": "Basic unit of life",
+    "answer": "Cell",
+    "subject": "Biology"
+  },
+  {
+    "prompt": "Cell powerhouse",
+    "answer": "Mitochondria",
+    "subject": "Biology"
+  },
+  {
+    "prompt": "Makes glucose in plants",
+    "answer": "Photosynthesis",
+    "subject": "Biology"
+  },
+  {
+    "prompt": "Carries genetic information",
+    "answer": "DNA",
+    "subject": "Biology"
+  },
+  {
+    "prompt": "H2O",
+    "answer": "Water",
+    "subject": "Chemistry"
+  },
+  {
+    "prompt": "CO2",
+    "answer": "Carbon dioxide",
+    "subject": "Chemistry"
+  },
+  {
+    "prompt": "pH below 7",
+    "answer": "Acid",
+    "subject": "Chemistry"
+  },
+  {
+    "prompt": "Smallest element particle",
+    "answer": "Atom",
+    "subject": "Chemistry"
+  },
+  {
+    "prompt": "Triangle angle sum",
+    "answer": "180 degrees",
+    "subject": "Math"
+  },
+  {
+    "prompt": "Circle area",
+    "answer": "pi x radius squared",
+    "subject": "Math"
+  },
+  {
+    "prompt": "Right triangle rule",
+    "answer": "a2 + b2 = c2",
+    "subject": "Math"
+  },
+  {
+    "prompt": "Only two factors",
+    "answer": "Prime number",
+    "subject": "Math"
+  },
+  {
+    "prompt": "Names a person or thing",
+    "answer": "Noun",
+    "subject": "English"
+  },
+  {
+    "prompt": "Shows an action",
+    "answer": "Verb",
+    "subject": "English"
+  },
+  {
+    "prompt": "Word with similar meaning",
+    "answer": "Synonym",
+    "subject": "English"
+  },
+  {
+    "prompt": "Direct poetic comparison",
+    "answer": "Metaphor",
+    "subject": "English"
+  },
+  {
+    "prompt": "Pakistan independence",
+    "answer": "14 August 1947",
+    "subject": "Pak Studies"
+  },
+  {
+    "prompt": "Capital of Pakistan",
+    "answer": "Islamabad",
+    "subject": "Pak Studies"
+  },
+  {
+    "prompt": "Pakistan longest river",
+    "answer": "Indus",
+    "subject": "Pak Studies"
+  },
+  {
+    "prompt": "Zero-degree latitude",
+    "answer": "Equator",
+    "subject": "Pak Studies"
+  }
+]

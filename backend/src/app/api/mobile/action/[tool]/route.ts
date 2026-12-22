@@ -8,6 +8,110 @@ export const maxDuration=120;
 
 // Fixed handler map. No URLs, account IDs or service credentials are delegated by this dispatcher.
 const handlers:Record<string,(r: NextRequest)=>Promise<Response>>={
+  'POST career-profile': async r => {
+    const input = await r.json();
+    const form = new FormData();
+    for (const key of ['interests','preferred_city','preferred_university','long_term_goal','learning_style_override','budget_range'])
+      form.set(key, String(input[key] ?? ''));
+    for (const key of ['analytical','creative','social','practical','leadership','detail_oriented','entrepreneurial','research_minded'])
+      form.set(key, String(z.number().int().min(1).max(10).parse(input[key])));
+    if (input.study_abroad_interest === true) form.set('study_abroad_interest', 'on');
+    const { saveCareerProfile } = await import('@/app/(dashboard)/career/actions');
+    const result = await saveCareerProfile(form);
+    return mobileJson(result, result.status === 'success' ? 200 : 400);
+  },
+  'POST quran-token': async r => (await import('@/app/api/quran/token/route')).POST(r),
+  'POST quran-attendance': async r => (await import('@/app/api/quran/attendance/route')).POST(r),
+  'POST quran-mute': async r => (await import('@/app/api/quran/mute/route')).POST(r),
+  'POST quran-lesson': async r => (await import('@/app/api/quran/lesson/route')).POST(r),
+  'GET competitions': async () => {
+    const {createClient} = await import('@/lib/supabase/server');
+    const {getUserInstitutionScope,listPortalCompetitions,getSubjectChampionships,getWeeklyLeagueSummary} = await import('@/lib/competitions/queries');
+    const {competitionStatus} = await import('@/lib/competitions/types');
+    const client = await createClient();
+    const {data:{user}} = await client.auth.getUser();
+    if (!user) return mobileJson({error:'Login required'},401);
+    const scope = await getUserInstitutionScope(client,user.id);
+    const [items,championships,league] = await Promise.all([
+      listPortalCompetitions(client,scope),getSubjectChampionships(client),getWeeklyLeagueSummary(client,user.id)
+    ]);
+    const events = items.map(item=>({
+      id:item.id,title:item.title,description:item.description,scope:item.scope,status:competitionStatus(item),
+      starts_at:item.starts_at,ends_at:item.ends_at,xp_reward:item.xp_reward,coin_reward:item.coin_reward
+    }));
+    return mobileJson({events,championships,league,syllabusOnly:smartSyllabusEnabled()});
+  },
+  'POST competition-start': async r => (await import('@/app/api/competitions/[id]/start/route')).POST(r, {params:Promise.resolve({id:z.string().uuid().parse(r.nextUrl.searchParams.get('id'))})}),
+  'POST competition-complete': async r => (await import('@/app/api/competitions/[id]/complete/route')).POST(r, {params:Promise.resolve({id:z.string().uuid().parse(r.nextUrl.searchParams.get('id'))})}),
+  'GET competition-leaderboard': async r => (await import('@/app/api/competitions/[id]/leaderboard/route')).GET(r, {params:Promise.resolve({id:z.string().uuid().parse(r.nextUrl.searchParams.get('id'))})}),
+  'GET quran-groups': async () => {
+    const { createClient } = await import('@/lib/supabase/server');
+    const { getQuranTeacherContext, getQuranStudentGroups } = await import('@/lib/quran/access');
+    const client = await createClient();
+    const { data: { user } } = await client.auth.getUser();
+    if (!user) return mobileJson({error:'Login required'},401);
+    const teacher = await getQuranTeacherContext(client,user.id);
+    return mobileJson({groups:teacher?.groups ?? await getQuranStudentGroups(client,user.id)});
+  },
+  'GET rest': async () => {
+    const { createClient } = await import('@/lib/supabase/server');
+    const { getPlatformSettings } = await import('@/lib/platform-settings/server');
+    const { getPlanFromSettings } = await import('@/lib/platform-settings/shared');
+    const { parseR2Uri, getR2SignedUrl } = await import('@/lib/storage/r2');
+    const client = await createClient();
+    const { data: { user } } = await client.auth.getUser();
+    if (!user) return mobileJson({error:'Login required'},401);
+    const { data: profile } = await client.from('profiles').select('subscription_tier').eq('id',user.id).single();
+    const plan = getPlanFromSettings(await getPlatformSettings(),profile?.subscription_tier || 'FREE');
+    if (!plan.access.restPlaylists) return mobileJson({error:'Your plan does not include relaxing sounds.'},403);
+    const {data,error} = await client.from('music_playlists').select(
+      'name,description,playlist_songs(title,artist,source_type,youtube_video_id,storage_url,order_index,is_active)'
+    ).order('order_index');
+    if (error) return mobileJson({error:'Playlists unavailable'},503);
+    const playlists = await Promise.all((data || []).map(async playlist => {
+      const tracks = playlist.playlist_songs.filter(song => song.is_active).sort((a,b)=>a.order_index-b.order_index);
+      const songs = await Promise.all(tracks.map(async song => {
+        const parsed = song.source_type === 'audio' && song.storage_url ? parseR2Uri(song.storage_url) : null;
+        const audio = parsed ? await getR2SignedUrl(parsed.key,undefined,parsed.bucket).catch(()=>null) : null;
+        return {title:song.title, artist:song.artist, audio, youtube:song.youtube_video_id};
+      }));
+      return {name:playlist.name,description:playlist.description,songs};
+    }));
+    return mobileJson({playlists});
+  },
+  'POST game-session': async r => (await import('@/app/api/games/session/route')).POST(r),
+  'PATCH game-session': async r => (await import('@/app/api/games/session/route')).PATCH(r),
+  'GET game-events': async r => (await import('@/app/api/games/events/route')).GET(r),
+  'POST game-events': async r => (await import('@/app/api/games/events/route')).POST(r),
+  'GET game-question': async r => (await import('@/app/api/games/quiz-question/route')).GET(r),
+  'GET diagnostic': async () => (await import('@/app/api/diagnostic/route')).GET(),
+  'POST diagnostic': async r => (await import('@/app/api/diagnostic/route')).POST(r),
+  'POST career': async r => (await import('@/app/api/career/generate/route')).POST(r),
+  'POST insights': async r => (await import('@/app/api/insights/roadmap/route')).POST(r),
+  'POST guess': async r => (await import('@/app/api/ai/guess-paper/route')).POST(r),
+  'GET guesses': async () => (await import('@/app/api/ai/guess-paper/history/route')).GET(),
+  'GET guess': async r => (await import('@/app/api/ai/guess-paper/history/[id]/route')).GET(r, {
+    params: Promise.resolve({ id: z.string().uuid().parse(r.nextUrl.searchParams.get('id')) }),
+  }),
+  'POST avatar': async r => {
+    const { itemId, operation } = z.object({
+      itemId: z.string().uuid(), operation: z.enum(['purchase', 'equip']),
+    }).parse(await r.json());
+    const actions = await import('@/app/(dashboard)/avatar/actions');
+    const result = operation === 'purchase'
+      ? await actions.purchaseAvatarItem(itemId)
+      : await actions.equipAvatarItem(itemId);
+    return mobileJson(result, result.status === 'success' ? 200 : 400);
+  },
+  'POST portfolio': async r => {
+    const input = await r.json();
+    const form = new FormData();
+    for (const key of ['headline', 'bio', 'public_slug']) form.set(key, String(input[key] ?? ''));
+    if (input.is_public === true) form.set('is_public', 'on');
+    const { savePortfolioSettings } = await import('@/app/(dashboard)/portfolio/actions');
+    const result = await savePortfolioSettings(form);
+    return mobileJson(result, result.status === 'success' ? 200 : 400);
+  },
   'POST generate': async r => {
     const {generateMobilePaper}=await import('@/lib/supabase/mobile-paper');
     return generateMobilePaper(r);
@@ -29,6 +133,50 @@ const handlers:Record<string,(r: NextRequest)=>Promise<Response>>={
   'GET homework': async r => (await import('@/app/api/student/todays-homework/route')).GET(r),
   'GET doubts': async r => (await import('@/app/api/doubts/route')).GET(r),
   'GET student-applications': async r => (await import('@/app/api/student-applications/route')).GET(),
+  'GET referral-code': async () => (await import('@/app/api/referral/code/route')).GET(),
+  'GET linked-accounts': async () => (await import('@/app/api/settings/linked-accounts/route')).GET(),
+  'POST linked-accounts': async r => (await import('@/app/api/settings/linked-accounts/route')).POST(r),
+  'GET linked-target': async r => (await import('@/app/api/settings/linked-accounts/[id]/route')).GET(r, {params:Promise.resolve({id:z.string().uuid().parse(r.nextUrl.searchParams.get('id'))})}),
+  'POST linked-attempt': async r => {
+    const success = (await r.clone().json())?.success === true;
+    const response = await (await import('@/app/api/settings/linked-accounts/[id]/attempt/route')).POST(r, {params:Promise.resolve({id:z.string().uuid().parse(r.nextUrl.searchParams.get('id'))})});
+    if (success && response.ok) {
+      const {currentMobileClient} = await import('@/lib/supabase/mobile-context');
+      const {decodeSessionIdFromJwt,enforceSessionLimit} = await import('@/lib/auth/enforceSessionLimit');
+      const user = (await currentMobileClient()?.auth.getUser())?.data.user;
+      if (user) await enforceSessionLimit(user.id,decodeSessionIdFromJwt(r.headers.get('authorization')!.slice(7)));
+    }
+    return response;
+  },
+  'GET admin-topics': async r => (await import('@/app/api/admin/topics/route')).GET(r),
+  'POST admin-topics': async r => (await import('@/app/api/admin/topics/route')).POST(r),
+  'GET admin-questions': async () => (await import('@/app/api/admin/questions/route')).GET(),
+  'POST admin-questions': async r => (await import('@/app/api/admin/questions/route')).POST(r),
+  'GET admin-lectures': async () => (await import('@/app/api/admin/lectures/route')).GET(),
+  'POST admin-lectures': async r => (await import('@/app/api/admin/lectures/route')).POST(r),
+  'GET admin-past-papers': async () => (await import('@/app/api/admin/past-papers/route')).GET(),
+  'POST admin-past-papers': async r => (await import('@/app/api/admin/past-papers/route')).POST(r),
+  'GET admin-curriculum-feature': async () => (await import('@/app/api/admin/curriculum-feature/route')).GET(),
+  'POST admin-curriculum-feature': async r => (await import('@/app/api/admin/curriculum-feature/route')).POST(r),
+  'GET admin-institution-inquiries': async () => (await import('@/app/api/admin/institution-inquiries/route')).GET(),
+  'PATCH admin-institution-inquiries': async r => (await import('@/app/api/admin/institution-inquiries/route')).PATCH(r),
+  'GET admin-institution-usage': async () => (await import('@/app/api/admin/institution-usage/route')).GET(),
+  'GET admin-library-resources': async () => (await import('@/app/api/admin/library-resources/route')).GET(),
+  'POST admin-library-resources': async r => (await import('@/app/api/admin/library-resources/route')).POST(r),
+  'GET admin-music-playlists': async () => (await import('@/app/api/admin/music-playlists/route')).GET(),
+  'POST admin-music-playlists': async r => (await import('@/app/api/admin/music-playlists/route')).POST(r),
+  'PATCH admin-music-playlists': async r => (await import('@/app/api/admin/music-playlists/route')).PATCH(r),
+  'GET admin-banners': async r => (await import('@/app/api/admin/ads/route')).GET(r),
+  'GET admin-billing-plans': async () => (await import('@/app/api/admin/billing/plans/route')).GET(),
+  'GET profile-username': async r => (await import('@/app/api/auth/check-username/route')).GET(r),
+  'POST profile-avatar': async r => (await import('@/app/api/profile/avatar/route')).POST(r),
+  'POST profile-gender': async r => (await import('@/app/api/profile/gender/route')).POST(r),
+  'GET admin-users': async r => (await import('@/app/api/admin/users/route')).GET(r),
+  'GET admin-subjects': async () => (await import('@/app/api/admin/subjects/route')).GET(),
+  'GET admin-chapters': async r => (await import('@/app/api/admin/chapters/route')).GET(r),
+  'POST admin-chapters': async r => (await import('@/app/api/admin/chapters/route')).POST(r),
+  'GET notification-settings': async () => (await import('@/app/api/preferences/notifications/route')).GET(),
+  'POST notification-settings': async r => (await import('@/app/api/preferences/notifications/route')).POST(r),
   'GET directory': async r => (await import('@/app/api/school-admin/directory/search/route')).GET(r),
   'POST ensure': async r => (await import('@/app/api/auth/ensure-profile/route')).POST(),
   'POST delete-request': async r => (await import('@/app/api/auth/delete-account/request/route')).POST(r),
@@ -70,9 +218,10 @@ async function dispatch(req:NextRequest, context:Context) {
     if((tool==='share'||tool==='papers'||tool==='paper'||tool==='syllabus')&&!smartSyllabusEnabled())return mobileJson({error:'Smart Syllabus unavailable'},409);
     if(req.method!=='GET'){
       const type=req.headers.get('content-type')||'';
-      if(!(tool==='scan'?type.startsWith('multipart/form-data'):type.startsWith('application/json')))
+      const multipart=tool==='scan'||tool==='profile-avatar';
+      if(!(multipart?type.startsWith('multipart/form-data'):type.startsWith('application/json')))
         return mobileJson({error:'Unsupported format'},415);
-      const limit=tool==='scan'?8*1024*1024:512*1024;
+      const limit=multipart?8*1024*1024:512*1024;
       const length=Number(req.headers.get('content-length'));
       if(!Number.isSafeInteger(length)||length<1||length>limit)return mobileJson({error:'Payload size invalid'},413);
     }

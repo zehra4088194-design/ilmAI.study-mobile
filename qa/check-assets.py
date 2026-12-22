@@ -34,3 +34,30 @@ for slug in ("plants", "space-exploration"):
     if not references or any(ref not in files for ref in references):
         raise SystemExit("Missing dependencies for " + slug)
 print("Gradle wrapper and", len(files), "local project assets verified.")
+
+import json
+assets = root / "app/src/main/assets"
+codex = json.loads((assets / "codex.json").read_text(encoding="utf8"))
+plants = json.loads((assets / "plant.json").read_text(encoding="utf8"))
+assert len(codex) >= 454 and len({entry["id"] for entry in codex}) == len(codex)
+assert all(entry.get("title") and entry.get("body") for entry in codex)
+assert len(plants["curves"]) == 4
+assert len(plants["viva"]) == 5
+for quiz in plants["viva"]:
+    assert len(quiz) == 5
+    for question in quiz:
+        assert 0 <= question["correct"] < len(question["options"])
+        assert all(question["q"].get(language) for language in ("en", "ur"))
+assert not list(assets.rglob("*.html"))
+print("Native lab datasets verified.")
+
+# SoundPool decodes each short sample into memory before playback.
+import wave
+for sample in ("motor", "pickup", "collision", "boost", "finish"):
+    path = root / "app/src/main/res/raw" / f"race_{sample}.wav"
+    with wave.open(str(path), "rb") as audio:
+        assert audio.getnchannels() == 1 and audio.getsampwidth() == 2, path
+        assert audio.getframerate() == 22050 and 0 < audio.getnframes() <= 22050, path
+        data = audio.readframes(audio.getnframes())
+        assert len(data) == audio.getnframes() * 2 and any(data), path
+print("Redline audio samples verified.")

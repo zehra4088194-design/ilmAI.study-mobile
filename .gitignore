@@ -17,3 +17,4 @@ app/src/main/assets/project-experiences/
 **/__pycache__/
 *.properties.local
 keystore.properties
+.kotlin/

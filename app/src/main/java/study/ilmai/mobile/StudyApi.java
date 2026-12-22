@@ -47,13 +47,39 @@ final class StudyApi {
     }
     private synchronized String token()throws Exception {
         if(!signedIn())throw new IOException("Sign in again.");
-        if(session.optLong("expires_at",0)<System.currentTimeMillis()/1000+75){
+        if(session.optLong("expires_at",0)<System.currentTimeMillis()/1000+180){
             String owner=id();
             JSONObject next=auth("token?grant_type=refresh_token",obj("refresh_token",session.getString("refresh_token")));
             if(!owner.equals(str(next.optJSONObject("user"),"id","")))throw new IOException("Session changed. Sign in again.");
             save(next);
         }
         return session.getString("access_token");
+    }
+    synchronized JSONArray factors()throws Exception{
+        return array(new JSONObject(call(AUTH+"user","GET",null,token())),"factors");
+    }
+    synchronized JSONObject enrollTotp()throws Exception{
+        return new JSONObject(call(AUTH+"factors","POST",obj("factor_type","totp","issuer","ilmAI Study",
+            "friendly_name","Study "+System.currentTimeMillis()),token()));
+    }
+    private JSONObject verifyTotp(String id,String code,String access)throws Exception{
+        String path=AUTH+"factors/"+enc(id);
+        JSONObject challenge=new JSONObject(call(path+"/challenge","POST",obj(),access));
+        return new JSONObject(call(path+"/verify","POST",obj("challenge_id",challenge.getString("id"),"code",code),access));
+    }
+    synchronized void confirmTotp(String id,String code,boolean remove)throws Exception{
+        String account=id();
+        JSONObject verified=verifyTotp(id,code,token());
+        if(!account.equals(verified.getJSONObject("user").getString("id")))throw new IOException("Account changed.");
+        save(verified);
+        if(remove){
+            deleteFactor(id);
+            session.put("expires_at",0);
+            token();
+        }
+    }
+    synchronized void deleteFactor(String id)throws Exception{
+        call(AUTH+"factors/"+enc(id),"DELETE",null,token());
     }
     private String send(String url,String method,byte[] bytes,String type,String bearer,Consumer<String> stream)throws Exception {
         boolean sb=url.startsWith(REST)||url.startsWith(AUTH);
@@ -93,7 +119,46 @@ final class StudyApi {
     private JSONObject auth(String action,JSONObject data)throws Exception{
         String raw=call(AUTH+action,"POST",data,null);return raw.isEmpty()?new JSONObject():new JSONObject(raw);
     }
-    synchronized void login(String email,String pass)throws Exception{save(auth("token?grant_type=password",obj("email",email,"password",pass)));}
+    // Keep a candidate session out of storage until password, MFA and link checks succeed.
+    JSONObject switchCandidate(String link,String password,String code)throws Exception{
+        String email=get("linked-target?id="+enc(link)).getJSONObject("data").getString("email");
+        JSONObject next;
+        try{
+            next=verifyCredentials(email,password,code);
+        }catch(IOException e){
+            post("linked-attempt?id="+enc(link),obj("success",false));throw e;
+        }
+        if(!email.equalsIgnoreCase(next.getJSONObject("user").getString("email")))throw new IOException("Account changed.");
+        call(MOBILE+"action/linked-attempt?id="+enc(link),"POST",obj("success",true),next.getString("access_token"));
+        return next;
+    }
+    synchronized void activate(String expected,JSONObject next)throws Exception{
+        if(!expected.equals(id())||expected.isEmpty())throw new IOException("Account changed.");
+        save(next);
+    }
+    private JSONObject verifyCredentials(String email,String password,String code)throws Exception{
+        JSONObject next=auth("token?grant_type=password",obj("email",email,"password",password));
+        JSONArray factors=array(next.getJSONObject("user"),"factors");
+        for(int i=0;i<factors.length();i++){
+            JSONObject factor=row(factors,i);
+            if(!"verified".equals(factor.optString("status")))continue;
+            if(!"totp".equals(factor.optString("factor_type"))||!code.matches("[0-9]{6}"))
+                throw new IOException("Enter your authenticator code or use Study web for other factors.");
+            next=verifyTotp(factor.getString("id"),code,next.getString("access_token"));
+            break;
+        }
+        return next;
+    }
+    synchronized void login(String email,String pass,String code)throws Exception{
+        save(verifyCredentials(email,pass,code));
+    }
+    synchronized void updatePassword(String owner,String current,String replacement,String code)throws Exception{
+        if(!owner.equals(id())||owner.isEmpty())throw new IOException("Session changed.");
+        JSONObject verified=verifyCredentials(session.getJSONObject("user").getString("email"),current,code);
+        if(!owner.equals(verified.getJSONObject("user").getString("id")))throw new IOException("Account mismatch.");
+        call(AUTH+"user","PUT",obj("password",replacement),verified.getString("access_token"));
+        save(verified);
+    }
     synchronized boolean register(String name,String email,String pass,String role)throws Exception{
         JSONObject r=auth("signup",obj("email",email,"password",pass,"data",obj("full_name",name,"role",role)));
         if(!r.has("access_token"))return false;save(r);return true;
@@ -131,7 +196,7 @@ final class StudyApi {
     }
     JSONArray leaders()throws Exception{return new JSONArray(call(REST+"rpc/get_leaderboard","POST",obj("p_limit",30,"p_offset",0),token()));}
     JSONObject profile()throws Exception{
-        String q="select=id,full_name,role,board,grade_level,education_level,subscription_tier,subscription_expires_at,is_profile_complete,ai_onboarding_complete,university_program,university_semester,sponsored_institution_name,streak,bio,xp,level,preferred_language&id=eq."+enc(id())+"&limit=1";
+        String q="select=id,full_name,username,date_of_birth,gender,role,board,grade_level,education_level,subscription_tier,subscription_expires_at,is_profile_complete,ai_onboarding_complete,university_program,university_semester,sponsored_institution_name,streak,bio,xp,level,total_study_time,preferred_language&id=eq."+enc(id())+"&limit=1";
         JSONArray rows=rows("profiles",q);
         if(rows.length()==0){post("ensure",obj());rows=rows("profiles",q);}
         if(rows.length()==0||!id().equals(rows.getJSONObject(0).optString("id")))throw new IOException("Complete your Study profile first.");
@@ -145,6 +210,14 @@ final class StudyApi {
     JSONObject post(String path,JSONObject body)throws Exception{return action("POST",path,body);}
     String chat(String message,JSONArray history,Consumer<String> updates)throws Exception{
         return send(MOBILE+"chat","POST",obj("message",message,"history",history).toString().getBytes(StandardCharsets.UTF_8),"application/json",token(),updates);
+    }
+    JSONObject avatar(byte[] image)throws Exception{
+        String b="Study"+UUID.randomUUID();
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        out.write(("--"+b+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\"avatar.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        out.write(image);
+        out.write(("\r\n--"+b+"--\r\n").getBytes(StandardCharsets.UTF_8));
+        return new JSONObject(send(MOBILE+"action/profile-avatar","POST",out.toByteArray(),"multipart/form-data; boundary="+b,token(),null));
     }
     JSONObject scan(byte[] image,String kind,String language)throws Exception{
         String b="Study"+UUID.randomUUID();
