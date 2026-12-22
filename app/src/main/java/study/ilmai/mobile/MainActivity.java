@@ -304,6 +304,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     }
     void offline(){
         page("Explore offline","Available on this device without signing in");
+        tools.spaceSearch("Offline");
+        tools.spaceShortcuts();
         section("Interactive projects");
         card("Redline Rush","14 offline modes · local guest progress",()->push(school::redlineRush));
         card("Space Exploration","Travel through the solar system",()->push(()->school.project("space-exploration")));
@@ -427,6 +429,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             pair("Ask AI Tutor",()->push(this::roleTool),"Quick Quiz",()->push(()->practice.books(false)));
             pair("Past Papers",()->push(()->vault.past(0)),"Flashcards",()->push(tools::decks));
         }
+        tools.spaceSearch("Home");
+        tools.spaceShortcuts();
         section("Your workspace");
         card("Paper drafts",practice.hasManualDraft()?"Continue your local paper":"Write a paper without generating questions",practice::manualPaper);
         card("Planner","Today’s tasks and weekly routine",()->push(tools::planner));

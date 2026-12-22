@@ -44,7 +44,7 @@ final class LessonScene extends GLSurfaceView implements GLSurfaceView.Renderer 
     private volatile int focus;
     private FloatBuffer sphere,ring;
     private static final int[] colors={0xffffbb41,0xff9e9284,0xffffda85,0xff439ae5,0xffff6645,0xffeeae7a,0xffffda98,0xff72e6de,0xff5377ff};
-    private static final String[] planets={"Sun","Mercury","Venus","Earth","Mars","Jupiter","Saturn","Uranus","Neptune"};
+    static final String[] planets={"Sun","Mercury","Venus","Earth","Mars","Jupiter","Saturn","Uranus","Neptune"};
     private static final String[] facts={
         "Hydrogen fusion in the Sun releases the energy that reaches Earth.",
         "The closest planet to the Sun completes an orbit in 88 Earth days.",
@@ -69,7 +69,8 @@ final class LessonScene extends GLSurfaceView implements GLSurfaceView.Renderer 
         setRenderer(this);
         setRenderMode(RENDERMODE_WHEN_DIRTY);
     }
-    void open(){
+    void open(){open(0);}
+    void open(int selected){
         a.page(plants?"Flowering plant":"Solar system","Drag to rotate · schematic model");
         a.body.addView(this,-1,min(a.dp(370),a.getResources().getDisplayMetrics().widthPixels-a.dp(40)));
         String[] labels=plants?parts:planets;
@@ -80,6 +81,7 @@ final class LessonScene extends GLSurfaceView implements GLSurfaceView.Renderer 
             focus=(i+labels.length)%labels.length;
             title.setText(labels[focus]);detail.setText(notes[focus]);requestRender();
         };
+        select.accept(selected);
         a.pair("Previous",()->select.accept(focus-1),"Next",()->select.accept(focus+1));
         if(!plants)playback();
         a.link("Reset view",()->{pitch=12;yaw=15;zoom=1;queueEvent(()->seconds=0);requestRender();});
@@ -252,17 +254,63 @@ final class LessonScene extends GLSurfaceView implements GLSurfaceView.Renderer 
                     g.glPopMatrix();
                 }
                 break;
-            case 17:
-                oval(g,0xffffc97a,0,0,.45f+secondary/1500,.4f,.45f,0);
-                g.glRotatef(25,1,0,0);
-                g.glRotatef(seconds*12,0,1,0);
-                for(int i=0;i<95;i++){
-                    g.glRotatef(184,0,1,0);
-                    oval(g,0xffa7cfff,.6f+.038f*i,0,.08f,.055f,.13f,0);
-                }
-                orbit(g,.085f*v,0xffffdf8d);
-                break;
+            case 17: galaxy(g);break;
+            case 18: fabric(g);break;
         }
+    }
+    private FloatBuffer stars,grid;
+    private float gridMass;
+    private void galaxy(GL10 g){
+        if(stars==null){
+            stars=floats(4800*3);
+            java.util.Random random=new java.util.Random(42);
+            for(int i=0;i<4800;i++){
+                double r=.12+4.35*Math.pow(random.nextDouble(),1.35);
+                double angle=(i%4)*PI/2+2.5*log(1+r)+random.nextGaussian()*(.12+.21/r);
+                stars.put((float)(r*cos(angle))).put((float)(random.nextGaussian()*.105)).put((float)(r*sin(angle)));
+            }
+            stars.rewind();
+        }
+        g.glRotatef(22,1,0,0);
+        g.glDisable(GL10.GL_LIGHTING);g.glDisableClientState(GL10.GL_NORMAL_ARRAY);
+        g.glVertexPointer(3,GL10.GL_FLOAT,0,stars);
+        color(g,0xff7295e8);g.glPointSize(2);g.glDrawArrays(GL10.GL_POINTS,0,3600);
+        color(g,0xffcdf4ff);g.glPointSize(3);g.glDrawArrays(GL10.GL_POINTS,3600,900);
+        color(g,0xffffd5a0);g.glPointSize(4);g.glDrawArrays(GL10.GL_POINTS,4500,300);
+        oval(g,0xffffc97a,0,0,.35f,.21f,.35f,0);
+        float r=.085f*amount;
+        orbit(g,r,0xffffdf8d);
+        g.glRotatef((float)(seconds*35*sqrt(secondary/100)*pow(10/amount,1.5)),0,1,0);
+        oval(g,0xffffa52d,r,0,.115f,.115f,.115f,0);
+    }
+    private float depth(float r){
+        return (float)(.6-.55*sqrt(amount)/(1+r*r*2.5));
+    }
+    private void fabric(GL10 g){
+        // Two perpendicular sets of lines share the same radial height function.
+        int n=49;
+        if(grid==null)grid=floats(2*n*n*3);
+        if(gridMass!=amount){
+            gridMass=amount;grid.clear();
+            for(int axis=0;axis<2;axis++)for(int i=-24;i<=24;i++)for(int j=-24;j<=24;j++){
+                float x=i/6f,z=j/6f;
+                grid.put(axis==0?x:z).put(depth((float)hypot(x,z))).put(axis==0?z:x);
+            }
+            grid.rewind();
+        }
+        g.glDisable(GL10.GL_LIGHTING);g.glDisableClientState(GL10.GL_NORMAL_ARRAY);
+        g.glVertexPointer(3,GL10.GL_FLOAT,0,grid);
+        for(int i=0;i<n*2;i++){
+            color(g,i%n%6==0?0xff59ccd2:0xff285880);
+            g.glDrawArrays(GL10.GL_LINE_STRIP,i*n,n);
+        }
+        float size=.15f+.03f*(float)sqrt(amount);
+        oval(g,0xffffbf51,0,depth(0)+size,size,size,size,0);
+        float r=secondary/10f;
+        g.glTranslatef(0,depth(r)+.045f,0);
+        orbit(g,r,0xfff1d892);
+        g.glRotatef((float)(seconds*21*sqrt(amount/(r*r*r))),0,1,0);
+        oval(g,0xff57afff,r,.09f,.135f,.135f,.135f,0);
     }
     @Override public void onDrawFrame(GL10 g){
         g.glClear(GL10.GL_COLOR_BUFFER_BIT|GL10.GL_DEPTH_BUFFER_BIT);g.glLoadIdentity();

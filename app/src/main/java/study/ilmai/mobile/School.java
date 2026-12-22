@@ -401,6 +401,8 @@ final class School {
     }
     void projects(){
         a.page("Projects","Interactive learning");
+        a.tools.spaceSearch("Projects");
+        a.tools.spaceShortcuts();
         a.card("Space Exploration","Explore our solar system and beyond",()->a.push(()->project("space-exploration")));
         a.card("Plants","Explore leaves, plant cells and photosynthesis",()->a.push(()->project("plants")));
         go("AI project builder",()->a.tools.prompt("project","Project builder","Your project idea","one_liner"));
@@ -408,6 +410,7 @@ final class School {
     void project(String slug){
         boolean plants="plants".equals(slug);
         a.page(plants?"Plants":"Space Exploration","Interactive project · available offline");
+        if(!plants)a.tools.spaceSearch("Space");
         a.btn("Explore in 3D",()->a.push(()->new LessonScene(a,plants).open()));
         go("Interactive labs",()->new Labs(a,plants).home());
         a.section(plants?"Quick lesson: plant life":"Quick lesson: our solar system");

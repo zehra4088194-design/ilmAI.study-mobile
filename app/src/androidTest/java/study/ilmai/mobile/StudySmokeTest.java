@@ -27,6 +27,29 @@ public class StudySmokeTest {
         if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){EditText e=field(g.getChildAt(i),hint);if(e!=null)return e;}}
         return null;
     }
+    @Test public void directSpaceSearch(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->{
+                a.root("Offline",a::offline);
+                String hint="Voyager 1, Mars, gravity…";
+                field(a.body,hint).setText("voygar 1");
+                View hit=find(a.body,"Voyager 1");
+                assertNotNull(hit);
+                ((View)hit.getParent().getParent()).performClick();
+                assertTrue(a.body.getChildAt(0) instanceof ProbeMap);
+                find(a.body,"Launch").performClick();
+                find(a.body,"Today").performClick();
+                a.back();
+                assertEquals("voygar 1",field(a.body,hint).getText().toString());
+                field(a.body,hint).setText("");
+                for(String name:new String[]{"Space Fabric","Rocket Design","Galaxy View"}){
+                    find(a.body,name).performClick();
+                    assertTrue(a.body.getChildAt(0) instanceof LessonScene);
+                    a.back();
+                }
+            });
+        }
+    }
     @Test public void manualDraftAndSearch(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(a->{

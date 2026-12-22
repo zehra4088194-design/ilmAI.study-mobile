@@ -61,3 +61,15 @@ for sample in ("motor", "pickup", "collision", "boost", "finish"):
         data = audio.readframes(audio.getnframes())
         assert len(data) == audio.getnframes() * 2 and any(data), path
 print("Redline audio samples verified.")
+
+atlas = json.loads((assets / "atlas.json").read_text(encoding="utf8"))["items"]
+craft = [x for x in atlas if "launch" in x]
+assert len(craft) >= 133 and len({x["id"] for x in craft}) == len(craft)
+tracks = [x for x in craft if "escape" in x]
+assert len(tracks) == 5
+for item in tracks:
+    points = item["track"]
+    assert all(p[0] < q[0] for p, q in zip(points,points[1:]))
+    assert abs(sum(v*v for v in points[-1][1:])**0.5 - item["escape"]["r"]) < .001
+    assert abs(sum(v*v for v in points[0][1:])**0.5 - 1) < .05
+print("Spacecraft catalogue and five mission tracks verified.")

@@ -15,15 +15,41 @@ import static study.ilmai.mobile.MainActivity.*;
 
 final class StudyTools {
     final MainActivity a;final StudyApi api;
-    StudyTools(MainActivity a){this.a=a;api=a.api;}
+    final SpaceFinder finder;
+    StudyTools(MainActivity a){this.a=a;api=a.api;finder=new SpaceFinder(a);}
     void go(String title,String sub,Runnable target){a.card(title,sub,()->a.push(target));}
     static final class Module {
         final String group,title,detail;final Runnable action;
         Module(String group,String title,String detail,Runnable action){this.group=group;this.title=title;this.detail=detail;this.action=action;}
     }
+    private void launch(SpaceTopic topic){
+        a.push(()->new Labs(a,false).experiment(topic.index));
+    }
+    void spaceShortcuts(){
+        a.section("Space experiments");
+        a.pair("Galaxy View",()->launch(SpaceTopic.GALAXY),"Space Fabric",()->launch(SpaceTopic.FABRIC));
+        a.pair("Rocket Design",()->launch(SpaceTopic.ROCKET),"All experiments",()->a.push(()->new Labs(a,false).home()));
+    }
+    void spaceSearch(String screen){
+        EditText query=a.field("Search space, missions and experiments","",1);
+        query.setHint("Voyager 1, Mars, gravity…");
+        LinearLayout results=a.col();a.put(results);
+        query.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){
+                results.removeAllViews();
+                if(val(query).isEmpty())return;
+                finder.results(results,val(query),screen);
+                if(results.getChildCount()==0)a.add(results,a.text("No space results yet.",15,a.muted,false),8);
+            }
+            public void afterTextChanged(android.text.Editable e){}
+        });
+        String saved=finder.restore(screen);
+        if(!saved.isEmpty())query.setText(saved);
+    }
     void explore(){
         a.page("Explore","Find the learning tools you need");
-        EditText query=a.field("Search tools and modules","",1);
+        EditText query=a.field("Search tools and modules",finder.restore("Explore"),1);
         a.pair("My account",()->a.push(a::account),"Downloads",()->a.push(a.vault::offline));
         ArrayList<Module> modules=new ArrayList<>();
         String learn="Learn and prepare",work="Your workspace",community="Connect";
@@ -89,6 +115,7 @@ final class StudyTools {
         LinearLayout list=a.col();a.put(list);
         Runnable render=()->{
             list.removeAllViews();String previous="";
+            if(!val(query).isEmpty())finder.results(list,val(query),"Explore");
             for(Module m:modules){
                 if(!Rules.matchesQuery(m.title+" "+m.detail+" "+m.group,val(query)))continue;
                 if(!previous.equals(m.group)){TextView heading=a.text(m.group,17,a.ink,true);heading.setPadding(0,a.dp(8),0,0);a.add(list,heading,10);previous=m.group;}

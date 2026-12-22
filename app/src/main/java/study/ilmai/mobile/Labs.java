@@ -10,7 +10,6 @@ import static study.ilmai.mobile.LabPhysics.*;
 
 final class Labs {
     static final String[] PLANT={"Ingenhousz · oxygen from Hydrilla","Sachs · starch test","Engelmann · action spectrum","Paper chromatography","Blackman · limiting factors"};
-    static final String[] SPACE={"Earth orbit","Hohmann transfer","Rocket design","Relativity · time dilation","Black holes","Exoplanet irradiation","Telescope resolution","Galaxy rotation"};
     static final String[] BANDS={"violet","blue","green","yellow","red"};
     static final int[] COLORS={0xff7c3aed,0xff2563eb,0xff22c55e,0xffeab308,0xffdc2626};
     final MainActivity a;
@@ -28,11 +27,16 @@ final class Labs {
         try{
             if(plants)data=new JSONObject(read("plant"));
             else{
+                a.tools.spaceSearch("Labs");
                 codex=new JSONArray(read("codex"));
                 a.btn("Space codex · "+codex.length()+" entries",()->a.push(this::library));
             }
         }catch(Exception e){a.error(e);return;}
-        String[] titles=plants?PLANT:SPACE;
+        if(!plants){
+            for(SpaceTopic topic:SpaceTopic.values())a.link(topic.title,()->a.push(()->experiment(topic.index)));
+            return;
+        }
+        String[] titles=PLANT;
         for(int i=0;i<titles.length;i++){
             int index=i;
             a.link(titles[i],()->a.push(()->experiment(index)));
@@ -72,13 +76,15 @@ final class Labs {
         a.put(bar);
     }
     void experiment(int index){
-        String title=(plants?PLANT:SPACE)[index];
+        String title=plants?PLANT[index]:SpaceTopic.at(index).title;
         a.page(title,"Interactive model · sizes and motion are illustrative");
         LessonScene scene=new LessonScene(a,plants);
-        a.body.addView(scene,-1,a.dp(235));
+        a.body.addView(scene,-1,a.dp(plants?235:285));
         TextView result=a.text("",17,a.ink,true);a.put(result);
-        if(plants)plant(index,scene,result);else space(index,scene,result);
-        if(plants?index==0:index==0||index==1||index==5||index==7)scene.playback();
+        if(plants)plant(index,scene,result);
+        else if(index==SpaceTopic.FABRIC.index)fabric(scene,result);
+        else space(index,scene,result);
+        if(plants?index==0:index==0||index==1||index==5||index==7||index==8)scene.playback();
         LinearLayout records=a.col();
         a.link("Record observation",()->a.add(records,a.text(result.getText().toString(),14,a.muted,false),8));
         a.put(records);
@@ -153,6 +159,20 @@ final class Labs {
         a.note(new String[]{"Compare the counts at 20 and 40 cm. Doubling distance quarters the light intensity. Other factors can limit oxygen output.","Start with a destarched leaf. Compare green and pale tissue after light exposure and iodine staining.","Bacteria collect where oxygen output is greatest. Compare red and blue light with green.","Rf is the pigment distance divided by the solvent front distance. Measure both from the baseline.","Baseline conditions are 60% light, 420 ppm CO₂, 25 °C and 100% water. Vary one factor and compare the two trials."}[index]);
     }
     static String format(String s,Object...args){return String.format(Locale.ROOT,s,args);}
+    void fabric(LessonScene scene,TextView result){
+        int[] controls={5,10};
+        Runnable draw=()->{
+            double mass=controls[0],distance=controls[1]/10.;
+            result.setText(format("%.1f AU · orbital speed %.1f km/s · period %.1f days",
+                distance,29.7847*Math.sqrt(mass/distance),365.256*Math.sqrt(distance*distance*distance/mass)));
+            scene.model(18,controls[0],controls[1],0);
+        };
+        slider("Star mass (Suns)",1,30,controls[0],v->{controls[0]=v;draw.run();});
+        slider("Orbit radius (0.1 AU)",4,30,controls[1],v->{controls[1]=v;draw.run();});
+        draw.run();
+        a.note("Increase the star’s mass and watch the grid deepen. Move the blue planet farther out and compare its orbital period. Drag to tilt and pinch to zoom.");
+        a.note("The grid illustrates gravitational potential with exaggerated depth. The readout uses a Newtonian circular orbit.");
+    }
     void space(int i,LessonScene scene,TextView result){
         int[] values={400,152,5,80,10,100,100,10};
         int[] maximum={36000,3000,30,99,100,500,500,50};

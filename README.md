@@ -1,4 +1,4 @@
-# ilmAI.study-mobile · Android 0.4.0
+# ilmAI.study-mobile · Android 0.4.1
 
 Android Studio project for **ilmai.study**. Package **study.ilmai.mobile**. Java 17, Android 8 and later (API 26+), compile and target API 36. This is a development build. It uses the Study account, data policies and shared token wallet. It ships with purchases and ads off.
 
@@ -43,3 +43,7 @@ Run the Native Study Android workflow and inspect the APK, unit test results, li
 - Practice answers are saved when navigating away. The home balance uses a dedicated non-overlapping read worker so slow wallet reads do not queue ahead of user actions.
 - Race modes run on Android Canvas. Plant and space models run on OpenGL ES. Original web archives are retained as source references only.
 - Production purchases and ads remain off until actual Google Play products, server-side wallet/entitlement verification and real consent/reward testing are ready.
+
+## 0.4.1 space search
+
+Home, Explore, Projects and Explore offline open individual experiments and spacecraft directly. Try “voygar 1”, “JWST”, “Space Fabric”, “Milky Way” or “Mars”. The offline atlas uses the web project's 30 November 2026 dataset. Five outbound missions have estimated positions using the project's Sun-centred waypoint interpolation and constant-speed extrapolation. No telemetry service is connected. Regenerate atlas.json with the same export command as the other lab assets.

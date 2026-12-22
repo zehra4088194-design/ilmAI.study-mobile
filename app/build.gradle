@@ -9,11 +9,11 @@ android {
         minSdk 26
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         targetSdk 36
-        versionCode Integer.parseInt(providers.gradleProperty('studyVersionCode').orElse('6').get())
+        versionCode Integer.parseInt(providers.gradleProperty('studyVersionCode').orElse('7').get())
         def testKey = System.getenv("STUDY_RC_TEST_KEY") ?: ""
         if (!testKey.matches("test_[A-Za-z0-9_]+")) testKey = ""
         buildConfigField 'String', 'RC_TEST_KEY', '"' + testKey + '"'
-        versionName '0.4.0'
+        versionName '0.4.1'
         buildConfigField 'String', 'SUPABASE_URL', '"https://bvbipddsowwivuynuuuu.supabase.co"'
         buildConfigField 'String', 'SUPABASE_KEY', '"sb_publishable_G9iGDu8ANBo5IIvRnbCXKA_L8HX6AeN"'
         buildConfigField 'String', 'STUDY_URL', '"https://ilmai.study"'
