@@ -36,7 +36,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
     Services services;
     Vault vault;
     int bg,ink,muted,line,panel,accent,soft,epoch;
-    boolean dark,active,busy,balancePending;
+    boolean dark,active,busy,balancePending,billingRequested;
     String tab="Home",owner="";
     LinearLayout body, header;ScrollView scroll;
     TextView balance;String balanceText="Checking…";
@@ -58,11 +58,23 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         vault=new Vault(this);
         clearStudyWebSession(()->{});
         Uri link=getIntent().getData();
-        // Consume callback data once. Keep a regular launcher intent intact across the activity lifecycle.
+        billingRequested=PlayBillingPolicy.membershipLink(getIntent().getAction(),link==null?null:link.toString());
+        if(b!=null&&!billingRequested)billingRequested=b.getBoolean("billingRequested",false);
+        // Deep links contain no credentials; native account is always authenticated separately.
         if(link!=null)setIntent(new Intent(this,MainActivity.class).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER));
-        if(link!=null&&!api.signedIn())callback(link);else if(api.signedIn())loadProfile();else login();
+        if(link!=null&&!billingRequested&&!api.signedIn()&&Rules.supports(link.getScheme(),link.getHost(),link.getPath()))callback(link);
+        else if(api.signedIn())loadProfile();else login();
     }
-    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if(i.getData()!=null&&!api.signedIn())callback(i.getData());}
+    @Override protected void onSaveInstanceState(Bundle b){b.putBoolean("billingRequested",billingRequested);super.onSaveInstanceState(b);}
+    @Override protected void onNewIntent(Intent i){
+        super.onNewIntent(i);Uri u=i.getData();
+        if(PlayBillingPolicy.membershipLink(i.getAction(),u==null?null:u.toString())){
+            if(Services.transactionInProgress()){toast("Finish the Play request first.");return;}
+            billingRequested=true;
+            if(profile!=null&&owner.equals(api.id())&&api.signedIn()){billingRequested=false;root("Home",this::home);push(services::billing);}
+            else if(api.signedIn())loadProfile();else login();
+        }else if(u!=null&&Rules.supports(u.getScheme(),u.getHost(),u.getPath())&&!api.signedIn()){callback(u);}
+    }
     @Override protected void onResume(){super.onResume();active=true;ui.removeCallbacks(poll);ui.post(poll);if(profile!=null)services.resume();}
     @Override protected void onPause(){active=false;ui.removeCallbacks(poll);services.pause();super.onPause();}
     @Override protected void onDestroy(){epoch++;dispose();services.close();ui.removeCallbacksAndMessages(null);walletWork.shutdownNow();work.shutdown();super.onDestroy();}
@@ -289,6 +301,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
 
     void login(){
         profile=null;owner="";stack.clear();stack.push(this::login);page("Welcome back","Sign in with your ilmAI account");
+        if(billingRequested)note("Sign in to the same Study account you use online before opening Google Play membership.");
         EditText email=field("Email","",1);email.setInputType(33);EditText pass=password("Password");
         EditText code=field("Authenticator code (if enabled)","",1);
         code.setInputType(InputType.TYPE_CLASS_NUMBER);
@@ -355,6 +368,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         task(api::profile,p->{
             profile=p;owner=p.getString("id");balanceText="Checking…";
             root("Home",this::home);services.identify();
+            if(billingRequested){billingRequested=false;push(services::billing);}
         },e->{
             note("Couldn’t fetch your profile. Your saved files on this device are still available.");
             btn("Retry",this::loadProfile);
@@ -363,7 +377,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         });
     }
     void signOut(){
-        if(busy){toast("Wait for your request to finish.");return;}
+        if(busy||Services.transactionInProgress()){toast("Wait for your request to finish.");return;}
         services.close();profile=null;owner="";stack.clear();picked=null;page("Signing out","");
         task(()->{api.logout();return true;},ok->clearStudyWebSession(this::login));
     }
@@ -492,6 +506,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         EditText pass=password("Password"),code=field("Authenticator code (if enabled)","",1);
         code.setInputType(InputType.TYPE_CLASS_NUMBER);
         btn("Switch",()->{
+            if(Services.transactionInProgress()){toast("Finish the Play request first.");return;}
             String secret=pass.getText().toString(),otp=val(code);
             if(secret.isEmpty()){toast("Enter the account password.");return;}
             pass.setText("");code.setText("");
@@ -573,6 +588,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         link("Request deletion code",()->confirm("Request a code?","A code will be sent to your verified email.","Send code",()->task(()->api.post("delete-request",obj()),ok->push(this::confirmDelete))));
     }
     void confirmDelete(){
+        if(Services.transactionInProgress()){toast("Finish the Play request first.");return;}
         page("Delete account","Check your email for a six-digit code.");
         EditText code=field("Code","",1);code.setInputType(2);
         btn("Review permanent deletion",()->{

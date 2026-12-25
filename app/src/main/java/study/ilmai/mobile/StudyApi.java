@@ -203,6 +203,13 @@ final class StudyApi {
         return rows.getJSONObject(0);
     }
     JSONObject wallet(boolean verify)throws Exception{return new JSONObject(call(MOBILE+"wallet"+(verify?"?verify=1":""),"GET",null,token()));}
+    JSONObject billingCatalog()throws Exception{
+        return new JSONObject(call(MOBILE+"billing/catalog","GET",null,token()));
+    }
+    JSONObject billingReconcile()throws Exception{
+        // Never submit client entitlement, price, credits or transaction claims.
+        return new JSONObject(call(MOBILE+"billing/reconcile","POST",obj(),token()));
+    }
     JSONObject action(String verb,String path,JSONObject body)throws Exception{
         return new JSONObject(call(MOBILE+"action/"+path,verb,body,token()));
     }

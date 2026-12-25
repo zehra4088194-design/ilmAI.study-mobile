@@ -91,6 +91,14 @@ public final class OnlineStudyActivity extends Activity {
             startActivity(new Intent(this, MainActivity.class));
         });
         body.addView(nativeTools, new LinearLayout.LayoutParams(-1, -2));
+        Button membership = new Button(this);
+        membership.setText("Study membership · Google Play");
+        membership.setOnClickListener(v -> {
+            cancelLaunch();
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(PlayBillingPolicy.MEMBERSHIP_LINK), this, MainActivity.class);
+            startActivity(intent);
+        });
+        body.addView(membership, new LinearLayout.LayoutParams(-1, -2));
         TextView note = new TextView(this);
         note.setText(R.string.study_online_offline);
         note.setGravity(Gravity.CENTER);
