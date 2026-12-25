@@ -1,6 +1,6 @@
 # ilmAI.study-mobile · Android 0.5.0
 
-Android Studio project for **ilmai.study**. Package **study.ilmai.mobile**. Java 17, Android 8 and later (API 26+), compile and target API 36. This is a development build. It uses the Study account, data policies and shared token wallet. Native purchases and native AdMob are off.
+Android Studio project for **ilmai.study**. Package **study.ilmai.mobile**. Java 17, Android 8 and later (API 26+), compile and target API 36. This is a development build. It uses the Study account, data policies and shared token wallet. Native AdMob is off. Native Play purchases remain unavailable unless the authenticated server catalog is explicitly enabled and matches the real Play product and regional price.
 
 ## Same live website inside Android
 
@@ -15,7 +15,7 @@ Use the launcher long-press **Native tools** shortcut, or Android Back after clo
 - `ANDROID_PACKAGE_NAME=study.ilmai.mobile` (keep the existing package and Play listing)
 - `ANDROID_SHA256_CERT_FINGERPRINTS=<public Play App Signing SHA-256 fingerprint>` (comma-separated if also testing a different authorized APK certificate)
 
-Deploy and confirm the exact chosen host serves the association at `/.well-known/assetlinks.json`. The browser will only remove its address bar when that association verifies. Verify the chosen host's authentication redirect allowlist, camera, downloads, payment restrictions, and signed device flow. This is not a new database or paid integration. The signed Windows builder now requires the dedicated origin and public certificate fingerprint and refuses to build if Digital Asset Links or the existing consumption-only API guard are absent. A Play-distributed app must open the dedicated host instead of the checkout-enabled main domain. Do not turn on digital checkout until Play Billing and server-side entitlement testing are explicitly completed. The unsigned CI release bundle leaves the online host unconfigured unless `-PstudyPlayOrigin` is supplied.
+Deploy and confirm the exact chosen host serves the association at `/.well-known/assetlinks.json`. The browser will only remove its address bar when that association verifies. Verify the chosen host's authentication redirect allowlist, camera, downloads, payment restrictions, and signed device flow. This is not a new database or paid integration. The signed Windows builder now requires the dedicated origin and public certificate fingerprint and refuses to build if Digital Asset Links or the existing consumption-only API guard are absent. A Play-distributed app must open the dedicated host instead of the checkout-enabled main domain. Keep web digital checkout blocked on the Play host. Native membership uses the fixed study.ilmai.mobile://billing/membership link without any credential or account data; the native user signs in separately, and selects a plan explicitly. The unsigned CI release bundle leaves the online host unconfigured unless `-PstudyPlayOrigin` is supplied.
 
 See the website's `docs/PLAY_STORE_PUBLISHING.md` and `docs/ORACLE_COOLIFY_DEPLOYMENT.md`. Sign with the existing upload key locally; never commit or message its private key or passwords.
 
@@ -47,7 +47,7 @@ The Android client uses the Study server mobile routes. The copy under **backend
 - For an isolated test, match the app's Study and Supabase URLs and publishable key to staging. Service keys and upload secrets must stay out of the app.
 - The optional reward service requires a review of study-paper-rewards.sql, the AdMob verification callback at /api/mobile/reward, STUDY_ADMOB_REWARDED_UNIT set to the numeric placement suffix, and STUDY_ADMOB_SSV_ENABLED=true on the server. Free automatic generation stays locked until two distinct accepted receipts are available. Never substitute client callbacks for verified receipts.
 - Test builds can opt into sample AdMob units with -PstudyTestAds=true or RevenueCat sandbox with -PstudyTestStore=true and a public STUDY_RC_TEST_KEY starting with test_. Use dedicated test accounts. The free-plan checks and consent gate are enforced separately. Sample ads may not supply signed rewards. Purchases and restore do not locally grant a plan or tokens.
-- A production release still requires Play products attached to the Study packages, verified server entitlement and wallet reconciliation, purchase, restore and cancellation tests, and an approved live advertising configuration. Release switches are disabled in source. A signed build alone will not turn them on.
+- Production Google Play membership requires the authenticated server catalog and the dedicated study_play RevenueCat offering. Product/base-plan ID, package, base plan (no unapproved offers), and localized store price must match verified server mappings; no purchase is started on mismatch or absence. Set RevenueCat restoration behavior to keep original identified users before enabling. The SDK uses the exact signed-in Study UUID only after the server gate; successful purchases and restore refresh server membership without granting anything locally. A signed build alone will not enable payments. Verify purchase, renewal, restore, cancellation, refunds, duplicate notifications and account isolation on staging/Play license testers before enabling real billing.
 
 ## Checks before release
 
@@ -59,7 +59,7 @@ Run the Native Study Android workflow and inspect the APK, unit test results, li
 - The offline and signed-in manual-paper workspace can save one local draft per account (separate from the offline guest draft). An explicit Start new action replaces that draft after confirmation. Student PDF and answer-key export stay separate. Approved generated papers are still revalidated by the server before export.
 - Practice answers are saved when navigating away. The home balance uses a dedicated non-overlapping read worker so slow wallet reads do not queue ahead of user actions.
 - Race modes run on Android Canvas. Plant and space models run on OpenGL ES. Original web archives are retained as source references only.
-- Production purchases and ads remain off until actual Google Play products, server-side wallet/entitlement verification and real consent/reward testing are ready.
+- Production purchases fail closed until actual Google Play products, approved prices, authenticated server catalog, verified payment/webhook reconciliation and account isolation are ready. Native ads remain off.
 
 ## 0.4.1 space search
 
