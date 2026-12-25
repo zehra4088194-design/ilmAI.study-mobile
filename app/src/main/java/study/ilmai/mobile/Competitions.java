@@ -17,7 +17,7 @@ final class Competitions {
             JSONObject league=portal.getJSONObject("league");
             a.card("Weekly league · "+league.optString("tier"),league.optInt("weeklyXp")+" XP · "+league.optInt("tierParticipants")+" participants",null);
             JSONArray rows=portal.getJSONArray("events");
-            if(portal.optBoolean("syllabusOnly"))a.link("Smart Syllabus · choose a book",()->a.push(()->a.practice.books(false)));
+            if(portal.optBoolean("syllabusOnly"))a.link("Smart Syllabus · choose a book",()->a.push(()->a.practice.books(false,"smart")));
             if(rows.length()==0)a.note("No competitions available.");
             for(int i=0;i<rows.length();i++){
                 JSONObject c=row(rows,i);

@@ -19,14 +19,32 @@ final class Practice {
     final String[] kinds={"mcq","short","long","numerical"};
     final String[] labels={"Multiple choice","Short questions","Long questions","Numericals"};
     Practice(MainActivity host){a=host;api=a.api;}
-    void books(boolean teacher){
-        a.page(teacher?"Test Paper Studio":"Smart Syllabus",teacher?"Choose a book for the paper":"Use approved, enabled questions only");
+    void books(boolean teacher){books(teacher,null);}
+    void books(boolean teacher,String requested){
+        a.page(teacher?"Test Paper Studio":"Practice & Tests","Checking the available question banks");
+        a.task(()->api.get("syllabus?scope=modes"),modes->{
+            boolean full=modes.optBoolean("fullAllowed"),smart=modes.optBoolean("smartAllowed");
+            String scope=PracticeScope.select(requested,full,smart);
+            if(scope.isEmpty()){a.note("No question bank is currently available.");return;}
+            renderBooks(teacher,scope,full,smart);
+            if(requested!=null&&!scope.equals(requested))a.toast("That bank is no longer available. Showing "+(PracticeScope.isFull(scope)?"Full syllabus":"Smart Syllabus")+".");
+        });
+    }
+    void renderBooks(boolean teacher,String scope,boolean fullAllowed,boolean smartAllowed){
+        final boolean full=PracticeScope.isFull(scope);
+        a.page(teacher?"Test Paper Studio":"Practice & Tests",full?"Full syllabus · verified current textbook questions":"Smart Syllabus · approved enabled questions only");
+        a.section("Question bank");
+        if(fullAllowed&&smartAllowed){
+            if(full){a.note("Selected: Full syllabus");a.btn("Switch to Smart Syllabus",()->a.replace(()->books(teacher,"smart")));}
+            else{a.note("Selected: Smart Syllabus");a.btn("Switch to Full syllabus",()->a.replace(()->books(teacher,"full")));}
+        }else a.note(full?"Full syllabus is available":"Smart Syllabus is available; Full is disabled by the administrator.");
         if(teacher)a.link("Previous papers",()->a.push(this::past));
         else a.pair("Reading material",()->a.push(()->a.vault.subjects()),"My results",()->a.push(this::results));
         if(!teacher)a.link("Adaptive practice",()->a.push(this::adaptive));
+        if(full&&!teacher&&a.profile!=null)a.link("Class or board settings",()->a.push(a::editProfile));
         EditText filter=a.field("Filter by subject, board or class","",1);
         LinearLayout list=a.col();a.put(list);
-        a.task(()->api.get("syllabus?chaptersOnly=1"),j->{
+        a.task(()->api.get(PracticeScope.catalog(scope,teacher,null)),j->{
             JSONArray books=array(j,"books");
             Runnable refresh=()->{
                 list.removeAllViews();
@@ -35,9 +53,9 @@ final class Practice {
                     JSONObject b=row(books,i);String title=str(b,"subject_name",b.optString("title"));
                     String meta=b.optString("grade_level").replace('_',' ')+"  ·  "+b.optString("board");
                     if(!(title+" "+meta).toLowerCase(Locale.ROOT).contains(needle))continue;
-                    TextView v=a.button(title+"\n"+meta,()->a.push(()->chapters(b,teacher)),false);v.setGravity(Gravity.START);a.add(list,v,9);
+                    TextView v=a.button(title+"\n"+meta,()->a.push(()->chapters(b,teacher,scope)),false);v.setGravity(Gravity.START);a.add(list,v,9);
                 }
-                if(list.getChildCount()==0)a.add(list,a.text("No available books match.",15,a.muted,false),8);
+                if(list.getChildCount()==0)a.add(list,a.text(full&&books.length()==0&&!teacher?"No verified Full textbooks are available for your saved study level yet.":"No available books match.",15,a.muted,false),8);
             };
             filter.addTextChangedListener(new TextWatcher(){
                 public void onTextChanged(CharSequence s,int st,int be,int c){refresh.run();}
@@ -46,64 +64,67 @@ final class Practice {
             });refresh.run();
         });
     }
-    void chapters(JSONObject b,boolean teacher){
-        a.page(str(b,"subject_name","Chapters"),"Select chapters or open an enabled branch");
+    void chapters(JSONObject b,boolean teacher,String scope){
+        boolean full=PracticeScope.isFull(scope);
+        a.page(str(b,"subject_name","Chapters"),full?"Full syllabus · choose current textbook chapters":"Smart Syllabus · select chapters or open an enabled branch");
         String book=b.optString("id");
-        a.task(()->api.get("syllabus?bookId="+enc(book)),r->{
+        a.task(()->api.get(PracticeScope.catalog(scope,teacher,book)),r->{
             JSONArray nodes=array(r,"nodes");JSONObject available=r.optJSONObject("availability");Set<String> selected=new LinkedHashSet<>();
             a.btn(teacher?"Build from selected chapters":"Test selected chapters",()->{
                 if(selected.isEmpty()){a.toast("Choose at least one chapter.");return;}
                 JSONArray ids=new JSONArray(selected);
-                a.push(()->form(b,ids,null,teacher,available));
+                a.push(()->form(b,ids,null,teacher,available,scope));
             });
             if(!teacher)a.link("Make a guess paper",()->{
                 JSONArray ids=new JSONArray();
                 if(available!=null)for(int i=0;i<nodes.length();i++){
                     JSONObject n=row(nodes,i);
-                    if(n.isNull("parent_id")&&n.optBoolean("effective_enabled")&&available.has(n.optString("id")))ids.put(n.optString("id"));
+                    if(n.isNull("parent_id")&&n.optBoolean("effective_enabled")&&available.has(n.optString("id"))){JSONObject totals=available.optJSONObject(n.optString("id"));int total=0;if(totals!=null)for(String k:kinds)total+=totals.optInt(k);if(total>0)ids.put(n.optString("id"));}
                 }
-                if(ids.length()==0){a.toast("No approved chapters available.");return;}
-                a.push(()->guess(b,ids,available));
+                if(ids.length()==0){a.toast(full?"No verified full chapters available.":"No approved chapters available.");return;}
+                a.push(()->guess(b,ids,available,scope));
             });
             for(int i=0;i<nodes.length();i++){
                 JSONObject n=row(nodes,i);
                 if(!n.isNull("parent_id")||!n.optBoolean("effective_enabled"))continue;
                 String id=n.optString("id");JSONObject totals=available==null?null:available.optJSONObject(id);
-                if(totals==null)continue;
-                CheckBox c=new CheckBox(a);c.setText(n.optString("number")+"  "+n.optString("title"));c.setMinHeight(a.dp(48));c.setTextColor(a.ink);c.setTextSize(16);
+                if(totals==null){if(full)a.note(n.optString("title")+" · No verified questions yet");continue;}
+                int bankTotal=0;for(String k:kinds)bankTotal+=totals.optInt(k);
+                if(bankTotal==0){if(full)a.note(n.optString("title")+" · No verified questions yet");continue;}
+                CheckBox c=new CheckBox(a);c.setText((n.isNull("number")?"":n.optString("number")+"  ")+n.optString("title"));c.setMinHeight(a.dp(48));c.setTextColor(a.ink);c.setTextSize(16);
                 c.setOnCheckedChangeListener((v,yes)->{if(yes)selected.add(id);else selected.remove(id);});a.add(a.body,c,3);
                 StringBuilder caption=new StringBuilder();
                 for(String k:kinds)if(totals.optInt(k)>0)caption.append(totals.optInt(k)).append(' ').append(k).append("   ");
-                if(teacher)a.note(caption.toString());
+                if(teacher||full)a.note(caption.toString());
                 else a.card("Topics and exercises",caption.toString(),()->a.push(()->branch(b,n,nodes)));
             }
-            if(available==null||available.length()==0)a.note("No approved questions for this book yet.");
+            if(available==null||available.length()==0)a.note(full?"No verified current questions for this book yet.":"No approved questions for this book yet.");
         });
     }
-    void guess(JSONObject b,JSONArray chapters,JSONObject available){
-        a.page("Guess paper","Mixed practice from enabled chapters");
-        a.note("This practice paper samples approved questions. It cannot predict your exam.");
+    void guess(JSONObject b,JSONArray chapters,JSONObject available,String scope){
+        a.page("Guess paper",PracticeScope.isFull(scope)?"Mixed practice from current verified chapters":"Mixed practice from enabled chapters");
+        a.note("This practice paper samples saved verified questions. It cannot predict your exam.");
         JSONObject counts=obj();int[] caps={10,5,2,2};
         try{for(int i=0;i<4;i++){
             int total=0;
             for(int j=0;j<chapters.length();j++)total+=available.getJSONObject(chapters.getString(j)).optInt(kinds[i]);
             int n=Math.min(caps[i],total);counts.put(kinds[i],n);if(n>0)a.card(labels[i],n+" questions",null);
         }}catch(JSONException ex){a.error(ex);return;}
-        a.btn("Start paper",()->a.task(()->api.post("syllabus",obj("bookId",b.optString("id"),"chapterIds",chapters,"counts",counts)),r->{
-            begin(r,b,chapters,null,counts);
+        a.btn("Start paper",()->a.task(()->api.post("syllabus",obj("scope",scope,"bookId",b.optString("id"),"chapterIds",chapters,"counts",counts)),r->{
+            begin(r,b,chapters,null,counts,scope);
         }));
     }
     void branch(JSONObject b,JSONObject parent,JSONArray nodes){
         a.page(str(parent,"title","Topic"),"Practice chapters, topics, exercises or parts");
-        a.btn("Practice this selection",()->a.push(()->form(b,null,parent,false,null)));
+        a.btn("Practice this selection",()->a.push(()->form(b,null,parent,false,null,"smart")));
         for(int i=0;i<nodes.length();i++){
             JSONObject n=row(nodes,i);
             if(n.optBoolean("effective_enabled")&&parent.optString("id").equals(n.optString("parent_id")))
                 a.card(str(n,"number","")+"  "+n.optString("title"),"Open selection",()->a.push(()->branch(b,n,nodes)));
         }
     }
-    void form(JSONObject b,JSONArray chapters,JSONObject n,boolean teacher,JSONObject availability){
-        a.page(teacher?"Paper settings":"Practice settings",n==null?chapters.length()+" chapter(s)":n.optString("title"));
+    void form(JSONObject b,JSONArray chapters,JSONObject n,boolean teacher,JSONObject availability,String scope){
+        a.page(teacher?"Paper settings":"Practice settings",(PracticeScope.isFull(scope)?"Full syllabus · ":"Smart Syllabus · ")+(n==null?chapters.length()+" chapter(s)":n.optString("title")));
         EditText title=teacher?a.field("Title","Subject test",1):null;
         EditText institution=teacher?a.field("Institution (optional)","",1):null;
         EditText duration=teacher?a.number("Time in minutes",45):null;
@@ -128,19 +149,20 @@ final class Practice {
                 int minutes=Rules.count(val(duration),240);if(minutes==0){a.toast("Enter the duration.");return;}
                 JSONObject body=obj("title",val(title),"institutionName",val(institution),"timeAllowed",minutes,
                     "subjectId",b.optString("subject_id"),"board",b.optString("board"),"gradeLevel",b.optString("grade_level"),
-                    "syllabusBookId",b.optString("id"),"syllabusChapterIds",chapters,
+                    PracticeScope.bookField(scope),b.optString("id"),PracticeScope.chaptersField(scope),chapters,
                     "mcqCount",nums[0],"shortCount",nums[1],"longCount",nums[2],"numericalCount",nums[3]);
                 a.services.paper(body,p->openPaper(p));return;
             }
-            JSONObject payload=obj("bookId",b.optString("id"),"chapterIds",chapters,"nodeId",n==null?null:n.optString("id"),
+            JSONObject payload=obj("scope",scope,"bookId",b.optString("id"),"chapterIds",chapters,"nodeId",n==null?null:n.optString("id"),
                 "counts",obj("mcq",nums[0],"short",nums[1],"long",nums[2],"numerical",nums[3]));
             a.task(()->api.post("syllabus",payload),r->{
-                begin(r,b,chapters,n,payload.getJSONObject("counts"));});
+                begin(r,b,chapters,n,payload.getJSONObject("counts"),scope);});
         });
     }
-    void begin(JSONObject response,JSONObject book,JSONArray chapters,JSONObject node,JSONObject counts)throws JSONException{
+    void begin(JSONObject response,JSONObject book,JSONArray chapters,JSONObject node,JSONObject counts,String scope)throws JSONException{
+        if(!scope.equals(response.optString("scope","smart")))throw new JSONException("The server returned a different question bank. Try again after refreshing Study.");
         String id=response.getString("attemptId");
-        JSONObject selection=obj("id",id,"bookId",book.optString("id"),"name",str(book,"subject_name",str(book,"name","Practice")),
+        JSONObject selection=obj("id",id,"scope",scope,"bookId",book.optString("id"),"name",str(book,"subject_name",str(book,"name","Practice")),
             "chapterIds",chapters,"nodeId",node==null?null:node.optString("id"),"available",counts.optInt("mcq"),
             "label",node==null?(chapters==null?"Selected topic":chapters.length()+" chapter(s)"):node.optString("title"));
         a.save("pending",id);a.save("selection",selection.toString());a.save("draft","");
@@ -152,13 +174,13 @@ final class Practice {
     }
     void adaptive(){
         a.page("Adaptive practice","Recent selections ranked by MCQ accuracy");
-        a.note("Shorter sets help you revisit difficult topics. Questions come from the current approved syllabus.");
+        a.note("Shorter sets revisit the same Full or Smart question bank used in your earlier test.");
         JSONArray history=a.saved("results");
         Set<String> seen=new HashSet<>();List<JSONObject> choices=new ArrayList<>();
         for(int i=0;i<history.length();i++){
             JSONObject r=row(history,i),s=r.optJSONObject("selection");
             if(s==null||s.optInt("available")==0||r.optInt("total")<=0||s.optString("bookId").isEmpty())continue;
-            String where=s.optString("bookId")+":"+s.optString("chapterIds")+":"+s.optString("nodeId");
+            String where=PracticeScope.saved(s.optString("scope"))+":"+s.optString("bookId")+":"+s.optString("chapterIds")+":"+s.optString("nodeId");
             if(seen.add(where))choices.add(r);
         }
         choices.sort(Comparator.comparingInt((JSONObject r)->Rules.percent(r.optInt("score"),r.optInt("total"))));
@@ -167,14 +189,15 @@ final class Practice {
             JSONObject s=r.optJSONObject("selection");
             int score=r.optInt("score"),total=r.optInt("total");
             int count=Rules.adaptiveCount(score,total,s.optInt("available"));
-            a.card(s.optString("name")+"   ·   "+s.optString("label"),Rules.percent(score,total)+"% last time    ·    "+count+" MCQs",
+            String scope=PracticeScope.saved(s.optString("scope"));
+            a.card(s.optString("name")+"   ·   "+s.optString("label")+"   ·   "+(PracticeScope.isFull(scope)?"Full":"Smart"),Rules.percent(score,total)+"% last time    ·    "+count+" MCQs",
                 ()->a.confirm("Start a new attempt?","This counts towards your Study test limit.","Start",()->{
                     JSONArray chapters=s.optJSONArray("chapterIds");
                     JSONObject node=s.isNull("nodeId")?null:obj("id",s.optString("nodeId"),"title",s.optString("label"));
                     JSONObject counts=obj("mcq",count,"short",0,"long",0,"numerical",0);
-                    JSONObject body=obj("bookId",s.optString("bookId"),"chapterIds",chapters,"nodeId",s.opt("nodeId"),"counts",counts);
+                    JSONObject body=obj("scope",scope,"bookId",s.optString("bookId"),"chapterIds",chapters,"nodeId",s.opt("nodeId"),"counts",counts);
                     a.task(()->api.post("syllabus",body),resp->begin(resp,obj("id",s.optString("bookId"),"name",s.optString("name")),
-                        chapters,node,obj("mcq",s.optInt("available"))));
+                        chapters,node,obj("mcq",s.optInt("available")),scope));
                 }));
         }
         a.link("Choose another subject",()->a.root("Study",()->books(false)));
@@ -188,10 +211,14 @@ final class Practice {
         }}catch(JSONException e){throw new IllegalArgumentException(e);}
         return selected;
     }
-    void resume(String id){a.task(()->api.get("syllabus?attemptId="+enc(id)),r->a.push(()->attempt(r)));}
+    void resume(String id){
+        String scope=PracticeScope.saved(matching("selection",id).optString("scope"));
+        a.task(()->api.get("syllabus?scope="+scope+"&attemptId="+enc(id)),r->a.push(()->attempt(r)));
+    }
     void attempt(JSONObject data){
         JSONArray questions=array(data,"questions");String id=data.optString("attemptId");
-        a.page("Practice",questions.length()+" questions   ·   Save a draft or submit below");
+        String scope=PracticeScope.saved(data.optString("scope",matching("selection",id).optString("scope")));
+        a.page("Practice",(PracticeScope.isFull(scope)?"Full syllabus":"Smart Syllabus")+" · "+questions.length()+" questions   ·   Save a draft or submit below");
         Map<String,View> answers=new LinkedHashMap<>();
         JSONObject draft=matching("draft",id).optJSONObject("answers");
         for(int i=0;i<questions.length();i++){
@@ -221,7 +248,7 @@ final class Practice {
         a.btn("Submit for checking",()->{
             JSONObject selected=collect(answers);
             a.confirm("Submit this attempt?","Written answers can be compared to the model answer after submission.","Submit",()->
-                a.task(()->api.post("syllabus",obj("action","submit","attemptId",id,"answers",selected)),r->{
+                a.task(()->api.post("syllabus",obj("scope",scope,"action","submit","attemptId",id,"answers",selected)),r->{
                     JSONObject result=r.getJSONObject("result");a.release=null;a.save("pending","");a.save("draft","");
                     JSONObject record=obj("selection",matching("selection",id),"time",new Date().toString(),"score",result.optInt("score"),"total",result.optInt("total"),"count",questions.length());
                     JSONArray old=a.saved("results"),next=new JSONArray().put(record);for(int i=0;i<Math.min(old.length(),99);i++)next.put(old.opt(i));a.save("results",next.toString());

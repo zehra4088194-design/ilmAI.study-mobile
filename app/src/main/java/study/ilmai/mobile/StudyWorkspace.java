@@ -17,7 +17,7 @@ final class StudyWorkspace {
 
     void diagnostic() {
         a.page("Diagnostic test", "Find chapters to revise");
-        a.link("Smart Syllabus", () -> a.push(() -> a.practice.books(false)));
+        a.link("Smart Syllabus", () -> a.push(() -> a.practice.books(false,"smart")));
         a.task(() -> api.get("diagnostic").getJSONObject("data").getJSONArray("questions"), questions -> {
             if (questions.length() < 5) {
                 a.note("At least five questions are needed for a diagnostic.");

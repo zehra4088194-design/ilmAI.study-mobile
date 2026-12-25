@@ -86,7 +86,7 @@ final class StudyTools {
         modules.add(new Module("Study tools","Flashcards","",this::decks));
         modules.add(new Module("Study tools","Bookmarks","",this::bookmarks));
         modules.add(new Module("Study tools","Lectures","",a.vault::subjects));
-        modules.add(new Module("Study tools","Smart syllabus","",()->a.practice.books(a.teacher())));
+        modules.add(new Module("Study tools","Smart syllabus","",()->a.practice.books(a.teacher(),"smart")));
         modules.add(new Module("Study tools","Account settings","",a::account));
         modules.add(new Module("Study tools","Achievements","",a.school::achievements));
         modules.add(new Module("Study tools","Leaderboard","",a.school::leaders));

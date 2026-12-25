@@ -531,7 +531,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         if("university".equals(profile.optString("education_level")))card("University tools","Research, writing and projects",()->push(school::university));
         section("Quick Actions");
         if(teacher()||parent()||university()){
-            pair(teacher()?"Paper Studio":"Smart Syllabus",()->push(()->practice.books(teacher())),"Scan & solve",()->push(tools::scan));
+            pair(teacher()?"Paper Studio":"Practice & Tests",()->push(()->practice.books(teacher())),"Scan & solve",()->push(tools::scan));
             pair(teacher()?"Teacher AI":parent()?"Family":"University",()->push(this::roleTool),"My library",()->push(()->vault.library(0,"")));
         }else{
             pair("Ask AI Tutor",()->push(this::roleTool),"Quick Quiz",()->push(()->practice.books(false)));
