@@ -39,6 +39,22 @@ public class StudySmokeTest {
             });
         }
     }
+    @Test public void projectsExposeExperimentsAndMissionsBeforeOpeningAnOverview(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->{
+                a.root("Projects",a.school::projects);
+                assertNotNull(find(a.body,"Space experiments"));
+                assertNotNull(find(a.body,"3D Space Fabric · spacetime curvature"));
+                assertNotNull(find(a.body,"Relativity · time dilation"));
+                assertNotNull(find(a.body,"Spacecraft and missions"));
+                assertNotNull(find(a.body,"Voyager 1"));
+                assertNotNull(find(a.body,"All spacecraft and missions"));
+                assertNotNull(find(a.body,"Plants"));
+                ((View)find(a.body,"3D Space Fabric · spacetime curvature").getParent().getParent()).performClick();
+                assertTrue(a.body.getChildAt(0) instanceof LessonScene);
+            });
+        }
+    }
     @Test public void directSpaceSearch(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(a->{

@@ -88,7 +88,14 @@ try {
             try {
                 Invoke-WebRequest -UseBasicParsing -Uri ($PlayOrigin + $endpoint) -Method POST -ContentType 'application/json' -Body '{}' -TimeoutSec 20 -ErrorAction Stop | Out-Null
             } catch {
-                if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 403 -and $_.ErrorDetails.Message -match 'consumption_only') { $guarded = $true }
+                if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 403) {
+                    $responseText = $_.ErrorDetails.Message
+                    if (!$responseText -and $_.Exception.Response -is [Net.HttpWebResponse]) {
+                        $reader = New-Object IO.StreamReader($_.Exception.Response.GetResponseStream())
+                        try { $responseText = $reader.ReadToEnd() } finally { $reader.Dispose() }
+                    }
+                    if ($responseText -match 'consumption_only') { $guarded = $true }
+                }
             }
             if (!$guarded) { throw "The Play host did not prove its consumption-only guard for $endpoint. Configure PLAY_CONSUMPTION_ONLY_HOSTS and redeploy." }
         }

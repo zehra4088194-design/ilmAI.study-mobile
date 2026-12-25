@@ -400,12 +400,25 @@ final class School {
         go("Quran classes",new StudyWorkspace(a)::quran);
     }
     void projects(){
-        a.page("Projects","Interactive learning");
+        a.page("Projects","Choose an experiment, mission or interactive world");
         a.tools.spaceSearch("Projects");
-        a.tools.spaceShortcuts();
-        a.card("Space Exploration","Explore our solar system and beyond",()->a.push(()->project("space-exploration")));
+        spaceProjectOptions();
+        a.section("Plant science");
         a.card("Plants","Explore leaves, plant cells and photosynthesis",()->a.push(()->project("plants")));
+        a.section("Build your own");
         go("AI project builder",()->a.tools.prompt("project","Project builder","Your project idea","one_liner"));
+    }
+    void spaceProjectOptions(){
+        a.section("Space experiments");
+        for(SpaceTopic topic:SpaceTopic.values()){
+            String title=topic==SpaceTopic.FABRIC?"3D Space Fabric · spacetime curvature":topic.title;
+            a.card(title,topic.detail,()->a.push(()->new Labs(a,false).experiment(topic.index)));
+        }
+        a.section("Spacecraft and missions");
+        a.tools.finder.missionHighlights();
+        a.section("Explore the universe");
+        a.card("Solar system in 3D","Rotate and explore planets directly",()->a.push(()->new LessonScene(a,false).open()));
+        a.card("Space Exploration","Solar system lessons and the space codex",()->a.push(()->project("space-exploration")));
     }
     void project(String slug){
         boolean plants="plants".equals(slug);

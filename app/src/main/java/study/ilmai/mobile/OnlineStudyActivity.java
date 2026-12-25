@@ -28,6 +28,7 @@ public final class OnlineStudyActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private CustomTabsServiceConnection connection;
     private boolean bound, opening, destroyed;
+    private int generation;
     private Button open;
     private TextView status;
     private Uri target;
@@ -101,6 +102,7 @@ public final class OnlineStudyActivity extends Activity {
     private void launchOnline() {
         if (target == null || opening || destroyed) return;
         opening = true;
+        int launchGeneration = ++generation;
         open.setEnabled(false);
         status.setText(R.string.study_online_preparing);
         try {
@@ -108,7 +110,7 @@ public final class OnlineStudyActivity extends Activity {
             if (browserPackage == null) { fallback(); return; }
             connection = new CustomTabsServiceConnection() {
                 @Override public void onCustomTabsServiceConnected(ComponentName name, CustomTabsClient client) {
-                    if (!opening || destroyed) return;
+                    if (!opening || destroyed || generation != launchGeneration) return;
                     try {
                         client.warmup(0);
                         CustomTabsSession session = client.newSession(null);
@@ -121,7 +123,7 @@ public final class OnlineStudyActivity extends Activity {
                     }
                 }
                 @Override public void onServiceDisconnected(ComponentName name) {
-                    if (opening) fallback();
+                    if (opening && generation == launchGeneration) fallback();
                 }
             };
             bound = CustomTabsClient.bindCustomTabsService(this, browserPackage, connection);
@@ -155,6 +157,7 @@ public final class OnlineStudyActivity extends Activity {
     private void cancelLaunch() {
         main.removeCallbacks(timeout);
         opening = false;
+        generation++;
         if (bound && connection != null) {
             try { unbindService(connection); } catch (IllegalArgumentException ignored) {}
         }
