@@ -1,0 +1,14 @@
+<resources>
+    <string name="study_tutor_short">AI Tutor</string>
+    <string name="study_library_short">Library</string>
+    <string name="study_scan_short">Scan Notes</string>
+    <string name="native_tools_short">Native tools</string>
+    <string name="study_online_title">ilmAI Study</string>
+    <string name="study_online_description">The same live Study experience, with your existing account, classes, credits and progress.</string>
+    <string name="study_online_open">Open Study</string>
+    <string name="study_native_open">Native &amp; offline tools</string>
+    <string name="study_online_preparing">Opening Study…</string>
+    <string name="study_browser_unavailable">A compatible browser is required to open Study. You can still use native and offline tools.</string>
+    <string name="study_release_unconfigured">Online Study is not configured for this release. Native tools remain available.</string>
+    <string name="study_online_offline">Use native tools when you are offline. You may need to sign in separately there.</string>
+</resources>

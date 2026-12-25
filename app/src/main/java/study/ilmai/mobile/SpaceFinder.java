@@ -99,6 +99,49 @@ final class SpaceFinder {
             a.add(list,more,10);
         }
     }
+    /** Mission catalogue is distinct from historical codex articles and experiments. */
+    private List<Entry> missions() throws Exception {
+        load();
+        List<Entry> result = new ArrayList<>();
+        for (Entry entry : entries) if (entry.item.has("launch")) result.add(entry);
+        return result;
+    }
+    void missionHighlights(){
+        try {
+            List<Entry> missions = missions();
+            for (Entry e : missions) {
+                if (!e.item.has("track")) continue;
+                a.card(e.item.optString("title"),"Mission trajectory · "+e.item.optString("agency"),
+                    ()->a.push(()->detail(e.item)));
+            }
+            a.card("All spacecraft and missions",missions.size()+" spacecraft · search by mission, name or agency",
+                ()->a.push(this::missionCatalogue));
+        }catch(Exception error){a.error(error);}
+    }
+    void missionCatalogue(){
+        a.page("Spacecraft and missions","Browse the offline catalogue; trajectories are estimates");
+        try {
+            List<Entry> missions=missions();
+            EditText query=a.field("Search missions","",1);
+            LinearLayout results=a.col();
+            a.put(results);
+            Runnable render=()->{
+                results.removeAllViews();
+                String q=SpaceTopic.normalize(MainActivity.val(query));
+                List<Entry> matches=new ArrayList<>();
+                for(Entry entry:missions)if(q.isEmpty()||Rules.matchesQuery(entry.terms,q))matches.add(entry);
+                if(matches.isEmpty())a.add(results,a.text("No matching spacecraft.",15,a.muted,false),10);
+                else append(results,matches,0,"Missions",MainActivity.val(query));
+            };
+            query.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+                public void onTextChanged(CharSequence s,int start,int before,int count){render.run();}
+                public void afterTextChanged(android.text.Editable e){}
+            });
+            query.setText(restore("Missions"));
+            render.run();
+        }catch(Exception error){a.error(error);}
+    }
     void detail(JSONObject item){
         a.page(item.optString("title"),item.optString("agency",item.optString("category")));
         if(item.has("track"))new ProbeMap(a,item);

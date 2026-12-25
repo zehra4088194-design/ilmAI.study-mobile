@@ -27,6 +27,40 @@ public class StudySmokeTest {
         if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){EditText e=field(g.getChildAt(i),hint);if(e!=null)return e;}}
         return null;
     }
+    @Test public void digitalAssetStatementMatchesDebugSite() throws Exception {
+        android.content.Context ctx=androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        org.json.JSONArray statements=new org.json.JSONArray(ctx.getString(R.string.asset_statements));
+        assertEquals("delegate_permission/common.handle_all_urls",statements.getJSONObject(0).getJSONArray("relation").getString(0));
+        assertEquals("https://ilmai.study",statements.getJSONObject(0).getJSONObject("target").getString("site"));
+    }
+    @Test public void primaryLauncherAndNativeWorkspaceRemainInSamePackage(){
+        android.content.Context ctx=androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        android.content.Intent launch=ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
+        assertNotNull(launch);
+        assertEquals(OnlineStudyActivity.class.getName(),launch.getComponent().getClassName());
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->{
+                a.root("Offline",a::offline);
+                assertNotNull(find(a.body,"Space Exploration"));
+            });
+        }
+    }
+    @Test public void projectsExposeExperimentsAndMissionsBeforeOpeningAnOverview(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->{
+                a.root("Projects",a.school::projects);
+                assertNotNull(find(a.body,"Space experiments"));
+                assertNotNull(find(a.body,"3D Space Fabric · spacetime curvature"));
+                assertNotNull(find(a.body,"Relativity · time dilation"));
+                assertNotNull(find(a.body,"Spacecraft and missions"));
+                assertNotNull(find(a.body,"Voyager 1"));
+                assertNotNull(find(a.body,"All spacecraft and missions"));
+                assertNotNull(find(a.body,"Plants"));
+                ((View)find(a.body,"3D Space Fabric · spacetime curvature").getParent().getParent()).performClick();
+                assertTrue(a.body.getChildAt(0) instanceof LessonScene);
+            });
+        }
+    }
     @Test public void directSpaceSearch(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(a->{
@@ -72,6 +106,8 @@ public class StudySmokeTest {
                 a.root("Explore",a.tools::explore);
                 assertNull(find(a.body,"Test Paper Studio"));
                 assertNotNull(find(a.body,"Practice and full tests"));
+                assertNull(find(a.body,"Image generator"));
+                assertNotNull(find(a.body,"Scan and solve"));
                 field(a.body,"Search tools and modules").setText("space fabric");
                 assertNotNull(find(a.body,"Space Fabric"));
                 field(a.body,"Search tools and modules").setText("JWST");

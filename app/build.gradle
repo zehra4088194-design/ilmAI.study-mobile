@@ -1,5 +1,20 @@
 plugins { id 'com.android.application' }
 apply plugin: 'org.jetbrains.kotlin.android'
+// The Play distribution must use the existing consumption-only host guard on the
+// server, never the ordinary checkout-enabled site. An unsigned CI bundle stays
+// native-only unless an approved origin is explicitly provided.
+def playOrigin = providers.gradleProperty('studyPlayOrigin').orElse('').get()
+if (playOrigin && !(playOrigin in ['https://app.ilmai.study', 'https://play.ilmai.study'])) {
+    throw new GradleException('studyPlayOrigin must be an HTTPS Study consumption-only subdomain.')
+}
+if (System.getenv('STUDY_KEYSTORE') && !playOrigin) {
+    throw new GradleException('Signed builds require -PstudyPlayOrigin pointing to the configured consumption-only Study host. See README.')
+}
+def assetStatements = { origin ->
+    if (!origin) return '[]'
+    def json = groovy.json.JsonOutput.toJson([[relation: ['delegate_permission/common.handle_all_urls'], target: [namespace: 'web', site: origin]]])
+    return json.replace('"', '\\"')
+}
 android {
     sourceSets.main.java.srcDir '../thirdparty/audioswitch'
     namespace 'study.ilmai.mobile'
@@ -13,7 +28,7 @@ android {
         def testKey = System.getenv("STUDY_RC_TEST_KEY") ?: ""
         if (!testKey.matches("test_[A-Za-z0-9_]+")) testKey = ""
         buildConfigField 'String', 'RC_TEST_KEY', '"' + testKey + '"'
-        versionName '0.4.1'
+        versionName '0.5.0'
         buildConfigField 'String', 'SUPABASE_URL', '"https://bvbipddsowwivuynuuuu.supabase.co"'
         buildConfigField 'String', 'SUPABASE_KEY', '"sb_publishable_G9iGDu8ANBo5IIvRnbCXKA_L8HX6AeN"'
         buildConfigField 'String', 'STUDY_URL', '"https://ilmai.study"'
@@ -24,10 +39,14 @@ android {
     }
     buildTypes {
         debug {
+            buildConfigField 'String', 'STUDY_WEB_ORIGIN', '"https://ilmai.study"'
+            resValue 'string', 'asset_statements', assetStatements('https://ilmai.study')
             buildConfigField 'boolean', 'TEST_ADS', providers.gradleProperty('studyTestAds').orElse('false').get() == 'true' ? 'true' : 'false'
             buildConfigField 'boolean', 'TEST_STORE', providers.gradleProperty('studyTestStore').orElse('false').get() == 'true' ? 'true' : 'false'
         }
         release {
+            buildConfigField 'String', 'STUDY_WEB_ORIGIN', '"' + playOrigin + '"'
+            resValue 'string', 'asset_statements', assetStatements(playOrigin)
             buildConfigField 'String', 'RC_TEST_KEY', '""'
             buildConfigField 'boolean', 'TEST_ADS', 'false'
             buildConfigField 'boolean', 'TEST_STORE', 'false'
@@ -53,6 +72,7 @@ dependencies {
         exclude group: 'com.github.davidliu', module: 'audioswitch'
     }
     implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.browser:browser:1.8.0'
     implementation 'com.google.android.gms:play-services-ads:25.5.0'
     implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
     implementation 'com.revenuecat.purchases:purchases:10.15.1'

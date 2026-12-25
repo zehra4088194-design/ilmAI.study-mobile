@@ -1,6 +1,23 @@
-# ilmAI.study-mobile · Android 0.4.1
+# ilmAI.study-mobile · Android 0.5.0
 
-Android Studio project for **ilmai.study**. Package **study.ilmai.mobile**. Java 17, Android 8 and later (API 26+), compile and target API 36. This is a development build. It uses the Study account, data policies and shared token wallet. It ships with purchases and ads off.
+Android Studio project for **ilmai.study**. Package **study.ilmai.mobile**. Java 17, Android 8 and later (API 26+), compile and target API 36. This is a development build. It uses the Study account, data policies and shared token wallet. Native purchases and native AdMob are off.
+
+## Same live website inside Android
+
+The primary Android launcher now opens the actual responsive Study site through a Trusted Web Activity (TWA). No separate implementation can drift from the current web experience: Smart Syllabus, full tests, chapter/adaptive tests, Library file quizzes, question readiness, all roles, plans and admin-configured credits use the real web routes and the same server. Site-owned store banners and the website's ad setting are unchanged. The browser handles Google sign-in, camera/microphone, file downloads and web permissions directly; there is no embedded WebView or credential injection. Browser cookies and the native workspace session are intentionally separate; sign in again if needed for native-only tools.
+
+Use the launcher long-press **Native tools** shortcut, or Android Back after closing Study and choose **Native & offline tools**. Existing native OpenGL/Canvas lessons, local PDF reading, manual paper drafts, files and native screens remain in the same package. Native local drafts are not silently copied into the web account. Native Projects lists all nine space experiments as individual cards, tracked spacecraft and the full 133-mission catalogue separately, then solar system and Plants. AI Tutor, Library and Scan Notes launcher shortcuts open the corresponding real site routes.
+
+**Developer/sideload test:** the debug build opens https://ilmai.study. Until the site associates the APK certificate, the browser may show its address bar (Custom Tab fallback). A phone still needs a compatible browser and an internet connection for online features.
+
+**Signed Google Play preparation:** do not point a Play build at the ordinary website checkout. Create HTTPS for https://app.ilmai.study (or https://play.ilmai.study), route that domain to the same Coolify web service, and set these existing web deployment settings:
+- `PLAY_CONSUMPTION_ONLY_HOSTS=app.ilmai.study` (match the chosen host)
+- `ANDROID_PACKAGE_NAME=study.ilmai.mobile` (keep the existing package and Play listing)
+- `ANDROID_SHA256_CERT_FINGERPRINTS=<public Play App Signing SHA-256 fingerprint>` (comma-separated if also testing a different authorized APK certificate)
+
+Deploy and confirm the exact chosen host serves the association at `/.well-known/assetlinks.json`. The browser will only remove its address bar when that association verifies. Verify the chosen host's authentication redirect allowlist, camera, downloads, payment restrictions, and signed device flow. This is not a new database or paid integration. The signed Windows builder now requires the dedicated origin and public certificate fingerprint and refuses to build if Digital Asset Links or the existing consumption-only API guard are absent. A Play-distributed app must open the dedicated host instead of the checkout-enabled main domain. Do not turn on digital checkout until Play Billing and server-side entitlement testing are explicitly completed. The unsigned CI release bundle leaves the online host unconfigured unless `-PstudyPlayOrigin` is supplied.
+
+See the website's `docs/PLAY_STORE_PUBLISHING.md` and `docs/ORACLE_COOLIFY_DEPLOYMENT.md`. Sign with the existing upload key locally; never commit or message its private key or passwords.
 
 ## Start on Windows
 
@@ -8,11 +25,11 @@ Android Studio project for **ilmai.study**. Package **study.ilmai.mobile**. Java
 2. Double-click build-study.bat to run checks and create app\build\outputs\apk\debug\app-debug.apk. The packaged ZIP contains the Gradle wrapper and both lesson bundles. The first run may download Gradle, Temurin JDK 17 and Maven dependencies to E:.
 3. Gradle caches, downloaded JDK, Android user files and temporary build files stay under .local-build beside the project. Set ANDROID_HOME to an SDK installed on E:, or install Platform 36 at E:\Android\Sdk. Android Studio has separate IDE and SDK cache settings.
 4. Both 3D lessons use native OpenGL. The app bundles the offline JSON catalog and experiment data. Regenerate them with `node scripts/export-labs.cjs ../ilmAI` after installing the web project dependencies.
-5. For a future authorized local release, build-signed.bat prompts for a new version code, existing upload keystore path, alias and masked passwords. It builds a release APK and AAB and checks the bundle signature. Confirm the correct upload certificate in Play Console first. Keep key material outside this folder. The script never uploads files or enables live billing or ads.
+5. For a future authorized Play release, build-signed.bat prompts for the dedicated verified Play host, public certificate fingerprint, new version code, existing upload keystore path, alias and masked passwords. It builds a release APK and AAB and checks the bundle signature. Confirm the correct upload certificate in Play Console first. Keep key material outside this folder. The script never uploads files or enables live billing or ads.
 
 ## Try without an account
 
-Choose **Explore offline** from sign-in. Open Space Exploration or Plants, race in Redline Rush, practise quick maths, read a local PDF, or write your own paper. Save the student copy and teacher key separately before leaving the editor. Manual papers contain only the questions typed on this device. The two lessons use native OpenGL and Redline Rush uses Android Canvas. All three work without a website session.
+Open **Native tools** then choose **Explore offline** from sign-in. Open Space Exploration or Plants, race in Redline Rush, practise quick maths, read a local PDF, or write your own paper. Save the student copy and teacher key separately before leaving the editor. Manual papers contain only the questions typed on this device. The two lessons use native OpenGL and Redline Rush uses Android Canvas. All three work without a website session.
 
 ## Connected features
 
