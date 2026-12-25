@@ -77,6 +77,23 @@ public class StudySmokeTest {
             });
         }
     }
+    @Test public void paperAndPracticeSettingsKeepFullAndSmartExplicit(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->{
+                org.json.JSONArray chapters=new org.json.JSONArray().put("chapter-1");
+                org.json.JSONObject book=obj("id","book-1","subject_id","subject-1","grade_level","GRADE_9","board","BISE_LHR");
+                org.json.JSONObject availability=obj("chapter-1",obj("mcq",5,"short",3,"long",2,"numerical",1));
+                a.root("Study",()->a.practice.form(book,chapters,null,false,availability,"full"));
+                assertNotNull(find(a.header,"Full syllabus · 1 chapter(s)"));
+                assertNotNull(find(a.body,"Begin test"));
+                assertNotNull(field(a.body,"Multiple choice   ·   up to 5"));
+                a.root("Study",()->a.practice.form(book,chapters,null,true,availability,"smart"));
+                assertNotNull(find(a.header,"Smart Syllabus · 1 chapter(s)"));
+                assertNotNull(find(a.body,"Create editable paper"));
+                assertNotNull(field(a.body,"Title"));
+            });
+        }
+    }
     @Test public void directSpaceSearch(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(a->{

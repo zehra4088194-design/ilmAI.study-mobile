@@ -246,7 +246,7 @@ async function dispatch(req:NextRequest, context:Context) {
         error:setup.status==='required'?'Complete your class and gender first.':'Could not load your Study profile. Try again.',
       },setup.status==='required'?403:503);
     }
-    if((tool==='share'||tool==='papers'||tool==='paper'||tool==='syllabus')&&!smartSyllabusEnabled())return mobileJson({error:'Smart Syllabus unavailable'},409);
+    if((tool==='share'||tool==='papers'||tool==='paper')&&!smartSyllabusEnabled()&&!await legacyQuestionAccessAllowed())return mobileJson({error:'Smart Syllabus unavailable'},409);
     if(req.method!=='GET'){
       const type=req.headers.get('content-type')||'';
       const multipart=tool==='scan'||tool==='profile-avatar';
