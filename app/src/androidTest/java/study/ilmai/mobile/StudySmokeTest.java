@@ -27,6 +27,12 @@ public class StudySmokeTest {
         if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){EditText e=field(g.getChildAt(i),hint);if(e!=null)return e;}}
         return null;
     }
+    @Test public void digitalAssetStatementMatchesDebugSite() throws Exception {
+        android.content.Context ctx=androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        org.json.JSONArray statements=new org.json.JSONArray(ctx.getString(R.string.asset_statements));
+        assertEquals("delegate_permission/common.handle_all_urls",statements.getJSONObject(0).getJSONArray("relation").getString(0));
+        assertEquals("https://ilmai.study",statements.getJSONObject(0).getJSONObject("target").getString("site"));
+    }
     @Test public void primaryLauncherAndNativeWorkspaceRemainInSamePackage(){
         android.content.Context ctx=androidx.test.core.app.ApplicationProvider.getApplicationContext();
         android.content.Intent launch=ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
