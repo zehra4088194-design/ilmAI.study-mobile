@@ -1,6 +1,8 @@
+import { legacyQuestionAccessAllowed } from '@/lib/syllabus/legacy-access';
 import { NextRequest } from 'next/server';
 import {authenticateMobile, inMobileContext, mobileJson} from '@/lib/supabase/mobile-context';
 import {smartSyllabusEnabled} from '@/lib/syllabus/policy';
+import {getStudentCompletionState} from '@/lib/supabase/student-profile-completion';
 import {z} from 'zod';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -49,7 +51,7 @@ const handlers:Record<string,(r: NextRequest)=>Promise<Response>>={
       id:item.id,title:item.title,description:item.description,scope:item.scope,status:competitionStatus(item),
       starts_at:item.starts_at,ends_at:item.ends_at,xp_reward:item.xp_reward,coin_reward:item.coin_reward
     }));
-    return mobileJson({events,championships,league,syllabusOnly:smartSyllabusEnabled()});
+    return mobileJson({events,championships,league,syllabusOnly:smartSyllabusEnabled()&&!(await legacyQuestionAccessAllowed())});
   },
   'POST competition-start': async r => (await import('@/app/api/competitions/[id]/start/route')).POST(r, {params:Promise.resolve({id:z.string().uuid().parse(r.nextUrl.searchParams.get('id'))})}),
   'POST competition-complete': async r => (await import('@/app/api/competitions/[id]/complete/route')).POST(r, {params:Promise.resolve({id:z.string().uuid().parse(r.nextUrl.searchParams.get('id'))})}),
@@ -187,6 +189,8 @@ const handlers:Record<string,(r: NextRequest)=>Promise<Response>>={
   'GET admin-billing-plans': async () => (await import('@/app/api/admin/billing/plans/route')).GET(),
   'GET profile-username': async r => (await import('@/app/api/auth/check-username/route')).GET(r),
   'POST profile-avatar': async r => (await import('@/app/api/profile/avatar/route')).POST(r),
+  'GET profile-completion': async () => (await import('@/app/api/profile/completion/route')).GET(),
+  'POST profile-completion': async r => (await import('@/app/api/profile/completion/route')).POST(r),
   'POST profile-gender': async r => (await import('@/app/api/profile/gender/route')).POST(r),
   'GET admin-users': async r => (await import('@/app/api/admin/users/route')).GET(r),
   'GET admin-subjects': async () => (await import('@/app/api/admin/subjects/route')).GET(),
@@ -223,6 +227,9 @@ const handlers:Record<string,(r: NextRequest)=>Promise<Response>>={
   'PATCH chats': async r => (await import('@/app/api/student-chat/requests/route')).PATCH(r),
   'GET paper': async r => (await import('@/app/api/teacher/tests/[id]/route')).GET(r,{params:Promise.resolve({id:z.string().uuid().parse(r.nextUrl.searchParams.get('id'))})}),
 };
+// Account access remains available for a user who must complete setup.
+const accountTools=new Set(['ensure','profile-completion','profile-gender','profile-username','profile-avatar','notification-settings',
+  'delete-request','delete-confirm','linked-accounts','linked-target','linked-attempt','support-email']);
 type Context={params:Promise<{tool:string}>};
 async function dispatch(req:NextRequest, context:Context) {
   try {
@@ -232,6 +239,13 @@ async function dispatch(req:NextRequest, context:Context) {
     if(req.headers.has('cookie'))return mobileJson({error:'Mobile bearer session required'},400);
     const ctx=await authenticateMobile(req);
     if(!ctx || ctx.user.is_anonymous)return mobileJson({error:'Login required'},401);
+    if(!accountTools.has(tool) && tool!=='image'){
+      const setup=await getStudentCompletionState(ctx.client,ctx.user.id);
+      if(setup.status!=='complete')return mobileJson({
+        status:setup.status==='required'?'profile_completion_required':'profile_setup_unavailable',
+        error:setup.status==='required'?'Complete your class and gender first.':'Could not load your Study profile. Try again.',
+      },setup.status==='required'?403:503);
+    }
     if((tool==='share'||tool==='papers'||tool==='paper'||tool==='syllabus')&&!smartSyllabusEnabled())return mobileJson({error:'Smart Syllabus unavailable'},409);
     if(req.method!=='GET'){
       const type=req.headers.get('content-type')||'';

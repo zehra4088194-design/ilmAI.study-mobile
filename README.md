@@ -64,3 +64,7 @@ Run the Native Study Android workflow and inspect the APK, unit test results, li
 ## 0.4.1 space search
 
 Home, Explore, Projects and Explore offline open individual experiments and spacecraft directly. Try “voygar 1”, “JWST”, “Space Fabric”, “Milky Way” or “Mars”. The offline atlas uses the web project's 30 November 2026 dataset. Five outbound missions have estimated positions using the project's Sun-centred waypoint interpolation and constant-speed extrapolation. No telemetry service is connected. Regenerate atlas.json with the same export command as the other lab assets.
+
+### Mandatory student profile setup
+
+Deploy Study web with `034_student_early_learning_class.sql` applied first (see web `docs/STUDENT_PROFILE_COMPLETION.md`). Native sign-in checks the same authenticated `/api/mobile/action/profile-completion` GET/POST contract; incomplete students select only missing class/gender. Existing valid details, parent/staff roles, account settings, and offline saved reading remain available. An unavailable web profile check never unlocks online study tools. New native release must follow the compatible backend deployment. The CI fixture is pinned to the exact reviewed web commit for this contract.

@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { POST as studyChat } from '@/app/api/ai/chat/route';
 import { authenticateMobile, inMobileContext, mobileJson } from '@/lib/supabase/mobile-context';
 import { resolveMembershipRedirect } from '@/lib/auth/resolveMembershipRedirect';
+import { getStudentCompletionState } from '@/lib/supabase/student-profile-completion';
 export const runtime = 'nodejs';
 export const maxDuration = 90;
 export const dynamic = 'force-dynamic';
@@ -10,6 +11,11 @@ export async function POST(request: NextRequest) {
   try {
     const ctx = await authenticateMobile(request);
     if (!ctx || ctx.user.is_anonymous || request.headers.has("cookie")) return mobileJson({ error: 'Login required' }, 401);
+    const setup = await getStudentCompletionState(ctx.client, ctx.user.id);
+    if (setup.status !== 'complete') return mobileJson({
+      status: setup.status === 'required' ? 'profile_completion_required' : 'profile_setup_unavailable',
+      error: setup.status === 'required' ? 'Complete your class and gender first.' : 'Could not load your Study profile. Try again.',
+    }, setup.status === 'required' ? 403 : 503);
     const { data: profile, error } = await ctx.client.from('profiles')
       .select('role,is_profile_complete,ai_onboarding_complete,education_level,sponsored_institution_name,board,grade_level')
       .eq('id', ctx.user.id).single();
