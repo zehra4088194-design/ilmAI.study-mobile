@@ -1,4 +1,4 @@
-param([switch]$Signed, [int]$VersionCode = 0, [switch]$BundleOnly)
+param([switch]$Signed, [int]$VersionCode = 0, [switch]$BundleOnly, [string]$PlayOrigin = "", [string]$PlayFingerprint = "")
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $cache = Join-Path $PSScriptRoot '.local-build'
@@ -71,6 +71,27 @@ try {
     if ($Signed) {
         if ($VersionCode -lt 1) { $VersionCode = [int](Read-Host 'Enter a version code higher than all previous Play builds') }
         if ($VersionCode -lt 1 -or $VersionCode -gt 2100000000) { throw 'Invalid version code.' }
+        if (!$PlayOrigin) { $PlayOrigin = (Read-Host 'Play consumption-only origin (https://app.ilmai.study or https://play.ilmai.study)').Trim() }
+        if ($PlayOrigin -cnotin @('https://app.ilmai.study','https://play.ilmai.study')) { throw 'Invalid Play origin. Configure a dedicated HTTPS host first.' }
+        if (!$PlayFingerprint) { $PlayFingerprint = (Read-Host 'Public SHA-256 certificate fingerprint from Play App Signing').Trim() }
+        $PlayFingerprint = $PlayFingerprint.ToUpperInvariant()
+        if ($PlayFingerprint -notmatch '^([0-9A-F]{2}:){31}[0-9A-F]{2}$') { throw 'Invalid public certificate SHA-256 fingerprint.' }
+        $links = Invoke-RestMethod -Uri ($PlayOrigin + '/.well-known/assetlinks.json') -TimeoutSec 20
+        $match = @($links | Where-Object {
+            $_.relation -contains 'delegate_permission/common.handle_all_urls' -and
+            $_.target.namespace -eq 'android_app' -and $_.target.package_name -ceq 'study.ilmai.mobile' -and
+            $_.target.sha256_cert_fingerprints -contains $PlayFingerprint
+        })
+        if ($match.Count -eq 0) { throw 'Play origin does not verify this package and certificate. Deploy Digital Asset Links first.' }
+        foreach ($endpoint in @('/api/payments/create-session','/api/institution-plan-inquiry')) {
+            $guarded = $false
+            try {
+                Invoke-WebRequest -UseBasicParsing -Uri ($PlayOrigin + $endpoint) -Method POST -ContentType 'application/json' -Body '{}' -TimeoutSec 20 -ErrorAction Stop | Out-Null
+            } catch {
+                if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 403 -and $_.ErrorDetails.Message -match 'consumption_only') { $guarded = $true }
+            }
+            if (!$guarded) { throw "The Play host did not prove its consumption-only guard for $endpoint. Configure PLAY_CONSUMPTION_ONLY_HOSTS and redeploy." }
+        }
         $keyPath = (Read-Host 'Path to the existing upload keystore for study.ilmai.mobile').Trim('"')
         if (!(Test-Path -LiteralPath $keyPath -PathType Leaf)) { throw 'Keystore file missing.' }
         $env:STUDY_KEYSTORE = (Resolve-Path -LiteralPath $keyPath).Path
@@ -79,7 +100,7 @@ try {
         $env:STUDY_KEY_PASSWORD = Read-StudySecret 'Key password (Enter for same password)'
         if (!$env:STUDY_KEY_PASSWORD) { $env:STUDY_KEY_PASSWORD = $env:STUDY_STORE_PASSWORD }
         if (!$env:STUDY_ALIAS -or !$env:STUDY_STORE_PASSWORD) { throw 'Missing signing details.' }
-        $options += @("-PstudyVersionCode=$VersionCode",':app:bundleRelease')
+        $options += @("-PstudyVersionCode=$VersionCode","-PstudyPlayOrigin=$PlayOrigin",':app:bundleRelease')
         if (!$BundleOnly) { $options += ':app:assembleRelease' }
     } else { $options += ':app:assembleDebug' }
     & .\gradlew.bat @options

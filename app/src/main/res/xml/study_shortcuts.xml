@@ -1,0 +1,19 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="study_tutor" android:enabled="true"
+        android:icon="@drawable/web_brand_logo" android:shortcutShortLabel="@string/study_tutor_short">
+        <intent android:action="tutor" android:targetPackage="study.ilmai.mobile" android:targetClass="study.ilmai.mobile.OnlineStudyActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="study_library" android:enabled="true"
+        android:icon="@drawable/web_brand_logo" android:shortcutShortLabel="@string/study_library_short">
+        <intent android:action="library" android:targetPackage="study.ilmai.mobile" android:targetClass="study.ilmai.mobile.OnlineStudyActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="study_scan" android:enabled="true"
+        android:icon="@drawable/web_brand_logo" android:shortcutShortLabel="@string/study_scan_short">
+        <intent android:action="scan" android:targetPackage="study.ilmai.mobile" android:targetClass="study.ilmai.mobile.OnlineStudyActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="native_tools" android:enabled="true"
+        android:icon="@drawable/web_brand_logo" android:shortcutShortLabel="@string/native_tools_short">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="study.ilmai.mobile"
+            android:targetClass="study.ilmai.mobile.MainActivity"/>
+    </shortcut>
+</shortcuts>

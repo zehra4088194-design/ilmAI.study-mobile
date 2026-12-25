@@ -27,6 +27,18 @@ public class StudySmokeTest {
         if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){EditText e=field(g.getChildAt(i),hint);if(e!=null)return e;}}
         return null;
     }
+    @Test public void primaryLauncherAndNativeWorkspaceRemainInSamePackage(){
+        android.content.Context ctx=androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        android.content.Intent launch=ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
+        assertNotNull(launch);
+        assertEquals(OnlineStudyActivity.class.getName(),launch.getComponent().getClassName());
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->{
+                a.root("Offline",a::offline);
+                assertNotNull(find(a.body,"Space Exploration"));
+            });
+        }
+    }
     @Test public void directSpaceSearch(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(a->{
@@ -72,6 +84,8 @@ public class StudySmokeTest {
                 a.root("Explore",a.tools::explore);
                 assertNull(find(a.body,"Test Paper Studio"));
                 assertNotNull(find(a.body,"Practice and full tests"));
+                assertNull(find(a.body,"Image generator"));
+                assertNotNull(find(a.body,"Scan and solve"));
                 field(a.body,"Search tools and modules").setText("space fabric");
                 assertNotNull(find(a.body,"Space Fabric"));
                 field(a.body,"Search tools and modules").setText("JWST");

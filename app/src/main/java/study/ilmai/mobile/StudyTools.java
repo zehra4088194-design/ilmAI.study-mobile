@@ -61,7 +61,7 @@ final class StudyTools {
         modules.add(new Module(learn,"Textbooks and lectures","Subjects, chapters and videos",a.vault::subjects));
         modules.add(new Module(learn,"Scan and solve","Choose a photo of a question",this::scan));
         modules.add(new Module(learn,a.teacher()?"Teacher AI assistant":a.university()?"University assistant":a.parent()?"Family learning":"AI Tutor","Use your Study allowance",a::roleTool));
-        modules.add(new Module(work,"Writing and creation","Essays, humanizer, images and summaries",this::ai));
+        modules.add(new Module(work,"Writing and creation","Essays, humanizer and summaries",this::ai));
         modules.add(new Module(work,"Paper drafts","Write, edit and export a local paper",a.practice::manualPaper));
         modules.add(new Module(work,"Revision cards","Notes, bookmarks and flashcards",this::revision));
         modules.add(new Module(work,"Study planner","Daily checklist and AI routine",this::planner));
@@ -81,7 +81,6 @@ final class StudyTools {
         modules.add(new Module("Study tools","Adaptive practice","",a.practice::adaptive));
         modules.add(new Module("Study tools","Study routine","",this::planner));
         modules.add(new Module("Study tools","Results","",this::quizResults));
-        modules.add(new Module("Study tools","Image generator","",()->prompt("image","Image generator","Describe the image","prompt")));
         modules.add(new Module("Study tools","Essay writer","",()->prompt("essay","Essay writer","Topic","topic")));
         modules.add(new Module("Study tools","Humanizer","",()->prompt("rewrite","Humanizer","Text to revise","text")));
         modules.add(new Module("Study tools","Flashcards","",this::decks));
@@ -215,7 +214,6 @@ final class StudyTools {
         go("Essay writer","Start with a topic",()->prompt("essay","Essay writer","Topic","topic"));
         go("Humanizer","Improve your wording",()->prompt("rewrite","Humanizer","Text to revise","text"));
         go("Summarize","Turn a passage into notes",()->prompt("summary","Study summary","Text (50+ characters)","text"));
-        go("Generate image","Create a diagram or illustration",()->prompt("image","Image generator","Describe the image","prompt"));
         go("AI flashcards","Create a deck for later review",()->prompt("cards","Generate cards","Subject or topic","topic"));
     }
     void prompt(String tool,String title,String hint,String key){
@@ -231,7 +229,6 @@ final class StudyTools {
                 "tool",uni==null?null:choose(uni),"wordCount",words==null?null:Rules.count(val(words),3000),"essayType","expository");
             a.task(()->api.post(tool,payload),r->{
                 if(tool.equals("cards")){a.replace(this::decks);return;}
-                if(tool.equals("image")){String image=r.getJSONObject("data").getString("image");a.push(()->image(image));return;}
                 String content=describe(r.has("data")?r.opt("data"):r.opt("result"),0).trim();
                 a.push(()->output(title,content));
             });
@@ -259,22 +256,6 @@ final class StudyTools {
         a.note(text.isEmpty()?"No text returned.":text);
         a.btn("Edit as a note",()->a.push(()->editNote(null,title,text)));
         a.link("Bookmark",()->bookmark(text));
-    }
-    void image(String raw){
-        a.page("Generated image","Review before sharing.");
-        if(raw.startsWith("https://")){a.btn("Open image",()->a.external(raw));return;}
-        a.task(()->{
-            byte[] bytes=Base64.decode(raw.substring(raw.indexOf(',')+1),Base64.DEFAULT);
-            BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,o);
-            if(o.outWidth<=0||o.outHeight<=0||(long)o.outWidth*o.outHeight>16000000)throw new IOException("Unsupported image.");
-            return BitmapFactory.decodeByteArray(bytes,0,bytes.length);
-        },bmp->{if(bmp==null)throw new IOException("Unable to decode image.");
-            ImageView v=new ImageView(a);v.setImageBitmap(bmp);v.setAdjustViewBounds(true);a.put(v);
-            a.btn("Save image",()->a.createFile("image/png","Study.png",uri->a.task(()->{
-                try(OutputStream out=a.getContentResolver().openOutputStream(uri)){if(out==null||!bmp.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("Could not save image.");}
-                return true;
-            },ok->a.toast("Saved"))));
-        });
     }
     byte[] photo(android.net.Uri uri,int limit)throws Exception{
         BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
