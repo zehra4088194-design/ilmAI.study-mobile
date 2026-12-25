@@ -14,8 +14,11 @@ type AuthClient=SupabaseClient<Database>;
 export async function fullSyllabusBooks(auth:AuthClient,userId:string,teacher:boolean){
  if(!await legacyQuestionAccessAllowed())throw Error('Full syllabus question bank is disabled');
  if(teacher){if(!await isTeacherAuthorized(auth,userId))throw new StudentChapterScopeError('Teacher access required',403);return selectableSyllabusBooks();}
- const {data:p,error}=await auth.from('profiles').select('grade_level,board').eq('id',userId).maybeSingle();
+ const {data:p,error}=await auth.from('profiles').select('grade_level,board,early_learning_class,education_level').eq('id',userId).maybeSingle();
  if(error)throw new StudentChapterScopeError('Unable to verify your study profile',503);
+ // A valid younger learner or university account is not missing a high-school grade.
+ // It has no mapped Full textbook in this selector; never ask it to invent Grade 9.
+ if(p?.education_level==='university'||(!p?.grade_level&&p?.early_learning_class))return [];
  if(!p?.grade_level||!p.board)throw new StudentChapterScopeError('Select your class and board in Profile Settings first',400);
  return (await selectableSyllabusBooks()).filter(b=>b.grade_level===p.grade_level);
 }

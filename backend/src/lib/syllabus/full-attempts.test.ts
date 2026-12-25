@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach,describe,expect,it,vi } from 'vitest';
 import type {SyllabusQuestion} from './policy';
-const f=vi.hoisted(()=>({enabled:true,teacher:false,book:{id:'current',subject_id:'subject',grade_level:'GRADE_10',title:'Current',board:'BISE_LHR'},profile:{grade_level:'GRADE_10',board:'BISE_LHR'},allowed:['included','excluded'],questions:[] as any[],nodes:[] as any[],stored:null as any,inserted:null as any,filters:[] as any[]}));
+const f=vi.hoisted(()=>({enabled:true,teacher:false,book:{id:'current',subject_id:'subject',grade_level:'GRADE_10',title:'Current',board:'BISE_LHR'},profile:{grade_level:'GRADE_10',board:'BISE_LHR'} as {grade_level:string|null;board:string|null;early_learning_class?:string;education_level?:string},allowed:['included','excluded'],questions:[] as any[],nodes:[] as any[],stored:null as any,inserted:null as any,filters:[] as any[]}));
 vi.mock('./legacy-access',()=>({legacyQuestionAccessAllowed:async()=>f.enabled}));
 vi.mock('@/lib/teacher/authorization',()=>({isTeacherAuthorized:async()=>f.teacher}));
 vi.mock('@/lib/tests/student-chapter-scope',async importOriginal=>({...await importOriginal<typeof import('@/lib/tests/student-chapter-scope')>(),readStudentChapterScope:async()=>({chapters:f.allowed.map(id=>({id}))})}));
@@ -26,6 +26,10 @@ describe('full syllabus protected attempts',()=>{
   await expect(fullSyllabusBooks(auth(),'u',true)).rejects.toThrow('Teacher access');
   f.teacher=true;expect(await fullSyllabusBooks(auth(),'u',true)).toEqual([f.book]);
   f.enabled=false;await expect(fullSyllabusBooks(auth(),'u',true)).rejects.toThrow('disabled');
+ });
+ it('does not force a real younger learner or university account into a high-school grade',async()=>{
+  f.profile={grade_level:null,board:null,early_learning_class:'KG'};expect(await fullSyllabusBooks(auth(),'u',false)).toEqual([]);
+  f.profile={grade_level:'GRADE_10',board:null,education_level:'university'};expect(await fullSyllabusBooks(auth(),'u',false)).toEqual([]);
  });
  it('counts each normalized question identity once per chapter',()=>{
   expect(fullAvailability([q('1','included','Same question?'),q('2','included','same question'),q('3','excluded','Same question?')])).toEqual({included:{mcq:1,short:0,long:0,numerical:0},excluded:{mcq:1,short:0,long:0,numerical:0}});

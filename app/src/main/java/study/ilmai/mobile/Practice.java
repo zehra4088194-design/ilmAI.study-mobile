@@ -55,7 +55,7 @@ final class Practice {
                     if(!(title+" "+meta).toLowerCase(Locale.ROOT).contains(needle))continue;
                     TextView v=a.button(title+"\n"+meta,()->a.push(()->chapters(b,teacher,scope)),false);v.setGravity(Gravity.START);a.add(list,v,9);
                 }
-                if(list.getChildCount()==0)a.add(list,a.text("No available books match.",15,a.muted,false),8);
+                if(list.getChildCount()==0)a.add(list,a.text(full&&books.length()==0&&!teacher?"No verified Full textbooks are available for your saved study level yet.":"No available books match.",15,a.muted,false),8);
             };
             filter.addTextChangedListener(new TextWatcher(){
                 public void onTextChanged(CharSequence s,int st,int be,int c){refresh.run();}
