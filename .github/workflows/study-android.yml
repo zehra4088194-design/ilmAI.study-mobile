@@ -45,7 +45,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: zehra4088194-design/ilmAI
-          ref: 35bd905147a45beed5f7217fc8f52ea92bab66c8
+          ref: 473b9ec6aa55472a3ac0699ab4fd0057ca264f56
           path: ci-server
           persist-credentials: false
       - uses: actions/setup-node@v4
