@@ -61,6 +61,22 @@ public class StudySmokeTest {
             });
         }
     }
+    @Test public void incompleteStudentsSeeOnlyMissingSetupFields(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->{
+                a.root("Setup",()->a.requiredStudentProfile(obj("status","required","needsClass",true,"needsGender",true,"educationLevel","school","canSelectNotEnrolled",true)));
+                assertNotNull(find(a.body,"Your class or study level"));
+                assertNotNull(find(a.body,"Your gender"));
+                assertNotNull(find(a.body,"Account settings"));
+                assertNotNull(find(a.body,"Saved reading (offline)"));
+                assertNotNull(find(a.body,"Save and continue"));
+                assertNull(a.profile);
+                a.root("Setup",()->a.requiredStudentProfile(obj("status","required","needsClass",false,"needsGender",true,"educationLevel","school")));
+                assertNull(find(a.body,"Your class or study level"));
+                assertNotNull(find(a.body,"Your gender"));
+            });
+        }
+    }
     @Test public void directSpaceSearch(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(a->{

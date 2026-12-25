@@ -364,17 +364,111 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         task(()->{api.exchange(uri);return true;},ok->loadProfile(),e->{login();error(e);});
     }
     void loadProfile(){
-        page("Loading account","Connecting to Study");
-        task(api::profile,p->{
-            profile=p;owner=p.getString("id");balanceText="Checking…";
-            root("Home",this::home);services.identify();
-            if(billingRequested){billingRequested=false;push(services::billing);}
+        // No account tabs or prior account state while the mandatory setup is checked.
+        profile=null;services.close();
+        page("Loading account","Checking required Study profile details");
+        task(()->{
+            JSONObject p=api.profile();
+            JSONObject setup="student".equals(p.optString("role"))?api.get("profile-completion"):obj("status","complete");
+            return obj("profile",p,"setup",setup);
+        },result->{
+            JSONObject p=result.getJSONObject("profile"),setup=result.getJSONObject("setup");
+            if(!api.id().equals(p.getString("id")))throw new IOException("Account changed. Sign in again.");
+            owner=p.getString("id");balanceText="Checking…";
+            if(StudentProfileSetup.hasAccess(p.optString("role"),setup.optString("status"))){
+                profile=p;root("Home",this::home);services.identify();
+            }else if("required".equals(setup.optString("status"))){
+                root("Setup",()->requiredStudentProfile(setup));
+            }else{
+                root("Setup",this::profileSetupUnavailable);
+            }
         },e->{
-            note("Couldn’t fetch your profile. Your saved files on this device are still available.");
-            btn("Retry",this::loadProfile);
-            if(api.signedIn()){owner=api.id();link("Saved reading",()->push(vault::offline));}
-            link("Sign out",this::signOut);error(e);
+            profile=null;
+            root("Setup",this::profileSetupUnavailable);error(e);
         });
+    }
+    void profileSetupUnavailable(){
+        profile=null;
+        page("Profile setup unavailable","Try again before opening your online Study tools.");
+        btn("Retry profile setup",this::loadProfile);
+        if(api.signedIn()){owner=api.id();link("Saved reading (offline)",()->push(vault::offline));}
+        link("Account settings",()->push(this::profileSetupAccount));
+        link("Sign out",this::signOut);
+    }
+    void requiredStudentProfile(JSONObject setup){
+        profile=null;
+        page("Complete your student profile","Select only the missing details. Your existing choices remain unchanged.");
+        boolean needsClass=setup.optBoolean("needsClass"),needsGender=setup.optBoolean("needsGender");
+        if(!needsClass&&!needsGender){profileSetupUnavailable();return;}
+        final boolean university="university".equals(setup.optString("educationLevel"));
+        List<StudentProfileSetup.Choice> choices=StudentProfileSetup.choices(setup.optBoolean("canSelectNotEnrolled"));
+        String[] names=choices.stream().map(c->c.label).toArray(String[]::new);
+        Spinner study=needsClass&&!university?select("Your class or study level",names,names[0]):null;
+        final String existingProgram=setup.optString("program",""),existingSemester=setup.optString("semester","");
+        EditText program=needsClass?field("Degree / Program (university only)",existingProgram,1):null;
+        EditText semester=needsClass?field("Semester / Year (university only)",existingSemester,1):null;
+        if(program!=null){program.setEnabled(existingProgram.isEmpty());semester.setEnabled(existingSemester.isEmpty());}
+        if(study!=null){
+            profileSetupFieldVisibility(program,View.GONE);profileSetupFieldVisibility(semester,View.GONE);
+            study.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+                public void onNothingSelected(AdapterView<?> parent){}
+                public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
+                    int visible="university".equals(choices.get(position).mode)?View.VISIBLE:View.GONE;
+                    profileSetupFieldVisibility(program,visible);profileSetupFieldVisibility(semester,visible);
+                }
+            });
+        }
+        Spinner gender=needsGender?select("Your gender",new String[]{"Choose","Girl","Boy"},"Choose"):null;
+        btn("Save and continue",()->{
+            JSONObject payload=obj();
+            try{
+                if(needsGender){
+                    String selected=gender.getSelectedItemPosition()==1?"girl":gender.getSelectedItemPosition()==2?"boy":"";
+                    if(!StudentProfileSetup.validGender(selected)){toast("Select your gender.");return;}
+                    payload.put("gender",selected);
+                }
+                if(needsClass){
+                    StudentProfileSetup.Choice choice=university?new StudentProfileSetup.Choice("University","university",""):choices.get(study.getSelectedItemPosition());
+                    if(choice.mode.isEmpty()){toast("Select your class.");return;}
+                    JSONObject selected=obj("mode",choice.mode);
+                    if("university".equals(choice.mode)){
+                        if(val(program).isEmpty()||val(semester).isEmpty()){toast("Enter your program and semester.");return;}
+                        selected.put("program",val(program)).put("semester",val(semester));
+                    }else if("early".equals(choice.mode))selected.put("earlyClass",choice.value);
+                    else selected.put("grade",choice.value);
+                    payload.put("study",selected);
+                }
+            }catch(JSONException bad){error(bad);return;}
+            final String account=owner;
+            task(()->{
+                if(!account.equals(api.id()))throw new IOException("Account changed.");
+                JSONObject response=api.post("profile-completion",payload);
+                if(!response.optBoolean("success"))throw new IOException(str(response,"error","Could not save profile."));
+                return true;
+            },ok->loadProfile());
+        });
+        link("Saved reading (offline)",()->push(vault::offline));
+        link("Account settings",()->push(this::profileSetupAccount));
+        link("Sign out",this::signOut);
+    }
+    void profileSetupFieldVisibility(EditText field,int visibility){
+        field.setVisibility(visibility);
+        // The form builder creates a separate accessible caption for each input.
+        int caption=body.indexOfChild(field)-1;
+        if(caption>=0&&body.getChildAt(caption) instanceof TextView)body.getChildAt(caption).setVisibility(visibility);
+    }
+    void profileSetupAccount(){
+        if(!api.signedIn()){login();return;}
+        profile=null;owner=api.id();
+        page("Account settings","Manage your account without completing your study profile.");
+        link("Change password",()->push(this::changePassword));
+        link("Two-step verification",()->push(new TwoStep(this)::home));
+        pair("Privacy policy",()->external("/privacy"),"Terms",()->external("/terms"));
+        link("Sign out",this::signOut);
+        section("Account deletion");
+        note("Deleting your shared account affects Study and Online. An emailed code and a second confirmation are required.");
+        link("Request deletion code",()->confirm("Request a code?","A code will be sent to your verified email.","Send code",()->task(()->api.post("delete-request",obj()),ok->push(this::confirmDelete))));
+        link("Back to profile setup",this::loadProfile);
     }
     void signOut(){
         if(busy||Services.transactionInProgress()){toast("Wait for your request to finish.");return;}
@@ -605,6 +699,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         EditText birth=field("Date of birth (YYYY-MM-DD)",str(profile,"date_of_birth",""),1);
         Spinner board=select("Board",new String[]{"Choose","FBISE","BISE_LHR","BISE_KHI","BISE_RWP","BISE_FSD","AKU","CBSE","ICSE","STATE_BOARD_IN","OTHER"},profile.optString("board"));
         Spinner grade=select("Grade",new String[]{"Choose","GRADE_9","GRADE_10","GRADE_11","GRADE_12","O_LEVEL","A_LEVEL"},profile.optString("grade_level"));
+        String earlyClass=str(profile,"early_learning_class","");
+        boolean hasEarly=StudentProfileSetup.choices(true).stream().anyMatch(c->c.mode.equals("early")&&c.value.equals(earlyClass));
+        if(hasEarly)for(StudentProfileSetup.Choice c:StudentProfileSetup.choices(true))if(c.value.equals(earlyClass))note("Current younger class: "+c.label+". Leave Grade unchanged to keep it.");
         boolean independent="student".equals(profile.optString("role"))&&profile.isNull("sponsored_institution_name");
         boolean university="university".equals(profile.optString("education_level"));
         Spinner level=independent?select("Study mode",new String[]{"School or college","University"},university?"University":"School or college"):null;
@@ -624,12 +721,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             if(independent){
                 boolean uni=level.getSelectedItemPosition()==1;
                 if(uni&&(val(program).isEmpty()||val(semester).isEmpty())){toast("Enter both programme and semester.");return;}
-                if(!uni&&(grade.getSelectedItemPosition()==0||board.getSelectedItemPosition()==0)){toast("Select class and board.");return;}
-                String mode=uni?"university":choose(grade).matches("GRADE_1[12]")?"college":"school";
+                if(!uni&&grade.getSelectedItemPosition()==0&&!hasEarly){toast("Select class.");return;}
+                String mode=uni?"university":(choose(grade).matches("GRADE_1[12]")||"A_LEVEL".equals(choose(grade)))?"college":"school";
                 try{
                     payload.put("education_level",mode).put("is_profile_complete",true).put("onboarding_completed",true).put("ai_onboarding_complete",true);
                     if(uni)payload.put("university_program",val(program)).put("university_semester",val(semester));
-                    else payload.put("grade_level",choose(grade)).put("board",choose(board));
+                    else{if(grade.getSelectedItemPosition()>0)payload.put("grade_level",choose(grade)).put("early_learning_class",JSONObject.NULL);if(board.getSelectedItemPosition()>0)payload.put("board",choose(board));}
                 }catch(JSONException bad){error(bad);return;}
             }
             String account=owner;
