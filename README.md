@@ -1,4 +1,4 @@
-# ilmAI.study-mobile · Android 0.5.0
+# ilmAI.study-mobile · Android 0.5.1
 
 Android Studio project for **ilmai.study**. Package **study.ilmai.mobile**. Java 17, Android 8 and later (API 26+), compile and target API 36. This is a development build. It uses the Study account, data policies and shared token wallet. Native AdMob is off. Native Play purchases remain unavailable unless the authenticated server catalog is explicitly enabled and matches the real Play product and regional price.
 
@@ -21,11 +21,21 @@ See the website's `docs/PLAY_STORE_PUBLISHING.md` and `docs/ORACLE_COOLIFY_DEPLO
 
 ## Start on Windows
 
+From a clean existing Git checkout, open CMD inside the folder and run:
+
+```cmd
+git switch main
+git pull --ff-only origin main
+BUILD-SIGNED-AAB.cmd
+```
+
+For a fresh checkout, use `git clone https://github.com/zehra4088194-design/ilmAI.study-mobile.git`, change into that folder, then run the same builder. It writes a verified bundle under `SIGNED-AAB` after tests and lint pass. The version code must exceed every previously uploaded Play build. The existing package and upload key remain unchanged.
+
 1. Extract the whole distribution to a writable E: path, for example E:\ilmAI.study-mobile. Open the folder containing settings.gradle in Android Studio. Install Android SDK Platform 36 and Build Tools. The batch script detects an installed JDK 17 or 21. If it cannot find one, it downloads and verifies Temurin JDK 17 under .local-build on E:.
 2. Double-click build-study.bat to run checks and create app\build\outputs\apk\debug\app-debug.apk. The packaged ZIP contains the Gradle wrapper and both lesson bundles. The first run may download Gradle, Temurin JDK 17 and Maven dependencies to E:.
 3. Gradle caches, downloaded JDK, Android user files and temporary build files stay under .local-build beside the project. Set ANDROID_HOME to an SDK installed on E:, or install Platform 36 at E:\Android\Sdk. Android Studio has separate IDE and SDK cache settings.
 4. Both 3D lessons use native OpenGL. The app bundles the offline JSON catalog and experiment data. Regenerate them with `node scripts/export-labs.cjs ../ilmAI` after installing the web project dependencies.
-5. For a future authorized Play release, build-signed.bat prompts for the dedicated verified Play host, public certificate fingerprint, new version code, existing upload keystore path, alias and masked passwords. It builds a release APK and AAB and checks the bundle signature. Confirm the correct upload certificate in Play Console first. Keep key material outside this folder. The script never uploads files or enables live billing or ads.
+5. For a future authorized Play release, build-signed.bat prompts for the dedicated verified Play host, public certificate fingerprint, new version code, existing upload keystore path, alias and masked passwords. It builds a release APK and AAB and checks the bundle signature and its SHA-256 against the public Upload key certificate in Play Console. The separate public App signing key certificate is used for Digital Asset Links. Confirm both certificates first. Keep key material outside this folder. The script never uploads files or enables live billing or ads.
 
 ## Try without an account
 
@@ -41,7 +51,7 @@ Open **Native tools** then choose **Explore offline** from sign-in. Open Space E
 
 ## Backend and rollout
 
-The Android client uses the Study server mobile routes. The copy under **backend/** is a fixture for testing the integration. The live server is built from the ilmAI web repository. The release containing these handlers starts with commit bbd9ce53. Confirm the deployed version in Coolify before running connected tests.
+The Android client uses the Study server mobile routes. The copy under **backend/** is a fixture for testing the integration. The live server is built from the ilmAI web repository. The compatibility fixture is pinned to Study web commit `75988747a74f23d8a910fd47d65c1b1756b91cd7`, including the exact current-edition bank, supplemental-source filter and numerical classification. Confirm this commit or its compatible successor is deployed to the dedicated Play host before running connected tests.
 
 - The server integration helper is backend/apply-backend.py. It checks that the mobile adapter files match the server checkout without modifying it. For integration testing, run it only on a disposable staging copy and review the changes. Confirm token rejection, role separation, browser sign-in, course access and billing. The database scripts under backend/database/review are separate from automatic migrations. Never run rewards-fixture.sql or rewards-check.sql on live data.
 - For an isolated test, match the app's Study and Supabase URLs and publishable key to staging. Service keys and upload secrets must stay out of the app.
@@ -51,7 +61,7 @@ The Android client uses the Study server mobile routes. The copy under **backend
 
 ## Checks before release
 
-Run the Native Study Android workflow and inspect the APK, unit test results, lint report and emulator checks. On a physical test phone verify Google login, cancellation, session restart, role changes, disabled topics, class joins and grades, Urdu PDFs, offline reads, one AI debit, wallet changes from Online, deletion with a disposable user and account separation. Check SDK consent, ads, checkout and restore only in a controlled test configuration. Confirm app identity and signing certificate before distribution.
+Run the Native Study Android workflow and inspect the APK, unit test results, lint report and emulator checks. The workflow also verifies a signed bundle with a throwaway CI key; do not distribute that CI-only key or bundle. On a physical test phone verify Google login, cancellation, session restart, role changes, disabled topics, class joins and grades, Urdu PDFs, offline reads, one AI debit, wallet changes from Online, deletion with a disposable user and account separation. Check SDK consent, ads, checkout and restore only in a controlled test configuration. Confirm app identity and signing certificate before distribution.
 
 ## 0.4.0 native activities
 

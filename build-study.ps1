@@ -1,4 +1,4 @@
-param([switch]$Signed, [int]$VersionCode = 0, [switch]$BundleOnly, [string]$PlayOrigin = "", [string]$PlayFingerprint = "")
+param([switch]$Signed, [int]$VersionCode = 0, [switch]$BundleOnly, [string]$PlayOrigin = "", [string]$PlayFingerprint = "", [string]$UploadFingerprint = "")
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $cache = Join-Path $PSScriptRoot '.local-build'
@@ -62,6 +62,16 @@ foreach ($lesson in @('plants','plants-runtime','space-exploration')) {
     if (!(Test-Path -LiteralPath "lessons\$lesson.zip")) { throw "Missing lesson archive for $lesson. Extract the complete project first." }
 }
 if (!(Test-Path 'gradlew.bat') -or !(Test-Path 'gradle\wrapper\gradle-wrapper.jar')) { & .\bootstrap-gradle.ps1 }
+function Normalize-StudyFingerprint([string]$Value, [string]$Label) {
+    $normalized = $Value.Trim().ToUpperInvariant()
+    if ($normalized -notmatch '^([0-9A-F]{2}:){31}[0-9A-F]{2}$') { throw "Invalid $Label SHA-256 fingerprint." }
+    return $normalized
+}
+function Get-StudyCertificateFingerprint([string]$CertificateOutput) {
+    $match = [regex]::Match($CertificateOutput, '(?m)^\s*SHA256:\s*([0-9A-Fa-f:]+)\s*$')
+    if (!$match.Success) { throw 'Could not read certificate SHA-256 fingerprint.' }
+    return Normalize-StudyFingerprint $match.Groups[1].Value 'signing certificate'
+}
 function Read-StudySecret([string]$Prompt) {
     $secret = Read-Host -Prompt $Prompt -AsSecureString
     try { return [Net.NetworkCredential]::new('', $secret).Password } finally { $secret.Dispose() }
@@ -74,9 +84,12 @@ try {
         if (!$PlayOrigin) { $PlayOrigin = (Read-Host 'Play consumption-only origin (https://app.ilmai.study or https://play.ilmai.study)').Trim() }
         if ($PlayOrigin -cnotin @('https://app.ilmai.study','https://play.ilmai.study')) { throw 'Invalid Play origin. Configure a dedicated HTTPS host first.' }
         if (!$PlayFingerprint) { $PlayFingerprint = (Read-Host 'Public SHA-256 certificate fingerprint from Play App Signing').Trim() }
-        $PlayFingerprint = $PlayFingerprint.ToUpperInvariant()
-        if ($PlayFingerprint -notmatch '^([0-9A-F]{2}:){31}[0-9A-F]{2}$') { throw 'Invalid public certificate SHA-256 fingerprint.' }
-        $links = Invoke-RestMethod -Uri ($PlayOrigin + '/.well-known/assetlinks.json') -TimeoutSec 20
+        $PlayFingerprint = Normalize-StudyFingerprint $PlayFingerprint 'Play App Signing certificate'
+        if (!$UploadFingerprint) { $UploadFingerprint = (Read-Host 'Public SHA-256 fingerprint from Play Console Upload key certificate (not App signing key certificate)').Trim() }
+        $UploadFingerprint = Normalize-StudyFingerprint $UploadFingerprint 'Play upload certificate'
+        $health = Invoke-RestMethod -Uri ($PlayOrigin + '/api/health') -TimeoutSec 20 -MaximumRedirection 0
+        if ($health.status -ne 'ok' -or $health.service -ne 'ilm-ai-web' -or $health.mobileApi -lt 2) { throw 'The Play host is not running the compatible Study backend. Redeploy the latest Study web main first.' }
+        $links = Invoke-RestMethod -Uri ($PlayOrigin + '/.well-known/assetlinks.json') -TimeoutSec 20 -MaximumRedirection 0
         $match = @($links | Where-Object {
             $_.relation -contains 'delegate_permission/common.handle_all_urls' -and
             $_.target.namespace -eq 'android_app' -and $_.target.package_name -ceq 'study.ilmai.mobile' -and
@@ -86,7 +99,7 @@ try {
         foreach ($endpoint in @('/api/payments/create-session','/api/institution-plan-inquiry')) {
             $guarded = $false
             try {
-                Invoke-WebRequest -UseBasicParsing -Uri ($PlayOrigin + $endpoint) -Method POST -ContentType 'application/json' -Body '{}' -TimeoutSec 20 -ErrorAction Stop | Out-Null
+                Invoke-WebRequest -UseBasicParsing -Uri ($PlayOrigin + $endpoint) -Method POST -ContentType 'application/json' -Body '{}' -TimeoutSec 20 -MaximumRedirection 0 -ErrorAction Stop | Out-Null
             } catch {
                 if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 403) {
                     $responseText = $_.ErrorDetails.Message
@@ -107,6 +120,9 @@ try {
         $env:STUDY_KEY_PASSWORD = Read-StudySecret 'Key password (Enter for same password)'
         if (!$env:STUDY_KEY_PASSWORD) { $env:STUDY_KEY_PASSWORD = $env:STUDY_STORE_PASSWORD }
         if (!$env:STUDY_ALIAS -or !$env:STUDY_STORE_PASSWORD) { throw 'Missing signing details.' }
+        $keyInfo = (& keytool.exe -J-Duser.language=en -J-Duser.country=US -list -v -keystore $env:STUDY_KEYSTORE -alias $env:STUDY_ALIAS -storepass:env STUDY_STORE_PASSWORD | Out-String)
+        if ($LASTEXITCODE -ne 0) { throw 'Could not open the existing upload key. Check the keystore path, alias and password.' }
+        if ((Get-StudyCertificateFingerprint $keyInfo) -cne $UploadFingerprint) { throw 'This keystore alias does not match the public Upload key certificate in Play Console. Use the existing upload key.' }
         $options += @("-PstudyVersionCode=$VersionCode","-PstudyPlayOrigin=$PlayOrigin",':app:bundleRelease')
         if (!$BundleOnly) { $options += ':app:assembleRelease' }
     } else { $options += ':app:assembleDebug' }
@@ -116,6 +132,8 @@ try {
         $bundle = 'app\build\outputs\bundle\release\app-release.aab'
         $check = (& jarsigner.exe -J-Duser.language=en -J-Duser.country=US -verify $bundle | Out-String)
         if ($LASTEXITCODE -ne 0 -or $check -notmatch 'jar verified\.') { throw 'Could not verify bundle signature.' }
+        $bundleInfo = (& keytool.exe -J-Duser.language=en -J-Duser.country=US -printcert -jarfile $bundle | Out-String)
+        if ($LASTEXITCODE -ne 0 -or (Get-StudyCertificateFingerprint $bundleInfo) -cne $UploadFingerprint) { throw 'Signed bundle certificate does not match the Play Console upload key.' }
         $outputFolder = Join-Path $PSScriptRoot 'SIGNED-AAB'
         New-Item -ItemType Directory -Force -Path $outputFolder | Out-Null
         $outputFile = Join-Path $outputFolder ("ilmAI-Study-v{0}-signed.aab" -f $VersionCode)
