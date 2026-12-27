@@ -669,7 +669,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
         link("Study web language · "+("roman-ur".equals(profile.optString("preferred_language"))?"Roman Urdu":"English"),()->
             new AlertDialog.Builder(this).setTitle("Study web language").setItems(new String[]{"English","Roman Urdu"},(d,i)->{
                 String language=i==0?"en":"roman-ur";
-                task(()->api.write("profiles","id=eq."+enc(owner),obj("preferred_language",language)),ok->{profile.put("preferred_language",language);account();});
+                String accountId=owner;
+                task(()->api.writeOwnProfile(accountId,obj("preferred_language",language)),ok->{if(accountId.equals(owner)){profile.put("preferred_language",language);account();}});
             }).show());
         if(!"principal".equals(profile.optString("role")))link("Switch profile",()->push(this::linkedAccounts));
         pair("Invite & share",()->push(this::inviteFriend),"Change password",()->push(this::changePassword));
@@ -733,7 +734,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity {
             task(()->{
                 if(changed&&!api.get("profile-username?username="+enc(handle)).optBoolean("available"))throw new IOException("Username unavailable.");
                 if(!account.equals(api.id()))throw new IOException("Account changed.");
-                return api.write("profiles","id=eq."+enc(account),payload);
+                return api.writeOwnProfile(account,payload);
             },ok->loadProfile());
         });
         link("Dashboard",()->root("Home",this::home));
