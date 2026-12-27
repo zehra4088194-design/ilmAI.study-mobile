@@ -1,3 +1,6 @@
+import { currentTextbookChapterIds,type MappedTextbookRoot } from '@/lib/curriculum/current-textbook-roots';
+import { bankNumericalRows, isStoredNumerical, withoutNumericalCopies, writtenKey } from './numerical-classification';
+import { loadNumericalEvidence } from './numerical-evidence';
 import { legacyQuestionAccessAllowed } from '@/lib/syllabus/legacy-access';
 import { smartSyllabusEnabled, selectSyllabusQuestions, SyllabusShortageError, type SyllabusQuestion } from '@/lib/syllabus/policy';
 import { syllabusDb,readAll,syllabusPool,syllabusChapterPool, selectableSyllabusBooks } from '@/lib/syllabus/server';
@@ -199,34 +202,31 @@ async function fullChapterBank(subjectId:string,gradeLevel:string,fullBookId?:st
  const chosen=fullBookId?candidates.find(b=>b.id===fullBookId):candidates.length===1?candidates[0]:undefined;
  if((fullBookId&&!chosen)||(candidates.length>1&&!chosen)||(/^GRADE_(9|10|11|12)$/.test(gradeLevel)&&!chosen))throw Error('Choose the current textbook edition');
  const chapters=await readAll<{id:string;name:string;order_index:number;grade_levels:string[]}>(()=>db.from('chapters').select('id,name,order_index,grade_levels').eq('subject_id',subjectId).eq('is_active',true).contains('grade_levels',[gradeLevel]).order('order_index').order('id'));
- const mapped=chosen?await readAll<{chapter_id:string|null}>(()=>db.from('smart_syllabus_tree').select('chapter_id').eq('book_id',chosen.id).is('parent_id',null).is('retired_at',null).order('sort_order').order('id')):null;
- const mappedIds=mapped?new Set(mapped.map(r=>r.chapter_id)):null;
+ const mapped=chosen?await readAll<MappedTextbookRoot>(()=>db.from('smart_syllabus_tree').select('chapter_id,source_metadata').eq('book_id',chosen.id).is('parent_id',null).is('retired_at',null).order('sort_order').order('id')):null;
+ const mappedIds=mapped?currentTextbookChapterIds(mapped):null;
  const nodes:FullRoot[]=chapters.filter(c=>!mappedIds||mappedIds.has(c.id)).map(c=>({id:c.id,title:c.name,parent_id:null,effective_enabled:true,number:null,sort_order:c.order_index}));
  const ids=chapterIds?[...new Set(chapterIds)]:nodes.map(n=>n.id);
  if(chapterIds&&(!ids.length||ids.length>100||ids.some(id=>!nodes.some(n=>n.id===id))))throw Error('Invalid chapter for this textbook edition');
  const rows=ids.length?await readAll<any>(()=>db.from('questions').select('id,chapter_id,type,question_type,text,options,correct_answer,explanation,marks,difficulty,metadata').eq('subject_id',subjectId).eq('is_verified',true).is('metadata->>duplicate_of',null).in('chapter_id',ids).order('id')):[];
  const pools=new Map<string,FullPools>(ids.map(id=>[id,blankPools()]));
  const sourceQuestions:SyllabusQuestion[]=[];
- const linkedIds=[...new Set<string>(rows.map(r=>r.metadata?.sourceSmartQuestionId).filter((id:unknown):id is string=>typeof id==='string'&&/^[0-9a-f-]{36}$/i.test(id)))];
- const numericalSources=new Map<string,string>();
- for(let i=0;i<linkedIds.length;i+=100){
-  const linked=await readAll<{id:string;question_text:string}>(()=>db.from('smart_syllabus_questions').select('id,question_text').eq('question_type','numerical').in('id',linkedIds.slice(i,i+100)).order('id'));
-  linked.forEach(q=>numericalSources.set(q.id,sanitizeSourceQuestionText(q.question_text)));
- }
+ const evidence=await loadNumericalEvidence(db,rows);
  for(const row of rows){
   const pool=pools.get(row.chapter_id);if(!pool)continue;
   if(row.type==='MCQ'){const q=normalizeMcq(row);if(q){pool.mcqs.push(q);
    // Legacy IDs deliberately remain separate from smart-syllabus IDs.
    if(Number.isInteger(row.marks)&&row.marks>0&&row.marks<=100)sourceQuestions.push({id:row.id,node_id:row.chapter_id,question_type:'mcq',question_text:q.q,options:q.opts,correct_index:q.correct,model_answer:'',explanation:q.exp,marks:row.marks,difficulty:q.difficulty||'MEDIUM'});
   }}
-  else if(row.type==='SHORT'||row.type==='LONG'){
-   const q=normalizeSubjective(row,row.type==='SHORT'?3:8);if(!q?.modelAnswer)continue;
-   const numerical=row.type==='LONG'&&(String(row.question_type||'').toUpperCase()==='NUMERICAL'||numericalSources.get(row.metadata?.sourceSmartQuestionId)===q.q);
+  else if(row.type==='SHORT'||row.type==='LONG'||row.type==='NUMERICAL'){
+   const numerical=isStoredNumerical(row,evidence);
+   const q=normalizeSubjective(row,numerical?5:row.type==='SHORT'?3:8);if(!q?.modelAnswer)continue;
    if(numerical)pool.numericalQuestions.push({...q,subtype:'numerical'});else if(row.type==='SHORT')pool.shortQuestions.push(q);else pool.longQuestions.push(q);
    if(Number.isInteger(q.marks)&&q.marks>0&&q.marks<=100)sourceQuestions.push({id:row.id,node_id:row.chapter_id,question_type:numerical?'numerical':row.type==='SHORT'?'short':'long',question_text:q.q,options:[],correct_index:null,model_answer:q.modelAnswer,explanation:q.guide||String(row.explanation||''),marks:q.marks,difficulty:q.difficulty||'MEDIUM'});
   }
  }
- return {subject,nodes,pools,ids,sourceQuestions};
+ for(const p of pools.values()){p.longQuestions=withoutNumericalCopies(p.longQuestions,p.numericalQuestions);p.shortQuestions=withoutNumericalCopies(p.shortQuestions,p.numericalQuestions);}
+ const numericalKeys=new Set(sourceQuestions.filter(q=>q.question_type==='numerical').map(q=>q.node_id+':'+writtenKey(q)));
+ return {subject,nodes,pools,ids,sourceQuestions:sourceQuestions.filter(q=>(q.question_type!=='long'&&q.question_type!=='short')||!numericalKeys.has(q.node_id+':'+writtenKey(q)))};
 }
 /** The student attempt route uses the same verified current-edition pool,
  * with canonical IDs retained for exact snapshot revalidation. */
@@ -275,7 +275,7 @@ export async function generateChapterQuestionPaper(options: GenerateOptions): Pr
     resourcesQuery,
     readAll<any>(()=>questionBank
       .from('questions')
-      .select('id, type, text, options, correct_answer, explanation, marks, tags, difficulty, metadata').is('metadata->>duplicate_of', null)
+      .select('id, type, question_type, text, options, correct_answer, explanation, marks, tags, difficulty, metadata').is('metadata->>duplicate_of', null)
       .eq('subject_id', options.subjectId)
       .eq('chapter_id', options.chapterId)
       .eq('is_verified',true)
@@ -311,37 +311,23 @@ export async function generateChapterQuestionPaper(options: GenerateOptions): Pr
   const grammarQuestions: BankExtendedQuestion[] = [];
   const numericalQuestions: BankExtendedQuestion[] = [];
 
-  // Canonical legacy schema stores only MCQ/SHORT/LONG. A vetted LONG with an
-  // explicit Smart source ID may nevertheless be a numerical. Recover only
-  // the recorded source type (never guess from the wording or mix chapters).
-  const numericalSourceIds = new Map<string, string>();
-  if (options.numericalCount) {
-    const linkedIds = [...new Set<string>((databaseQuestions || [])
-      .map((row: any) => row.metadata?.sourceSmartQuestionId)
-      .filter((id: unknown): id is string => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)))];
-    for (let i = 0; i < linkedIds.length; i += 100) {
-      const { data: linked, error } = await questionBank.from('smart_syllabus_questions')
-        .select('id,question_type,question_text').eq('question_type', 'numerical').in('id', linkedIds.slice(i, i + 100));
-      if (error) throw error;
-      for (const source of linked || []) numericalSourceIds.set(source.id, sanitizeSourceQuestionText(source.question_text));
-    }
-  }
+  // Classify even when zero numericals are requested; they may not leak back
+  // into the ordinary long-question pool on a long-only paper.
+  const cachedWritten=(cachedBanks||[]).flatMap((bank:any)=>[...(bank.short_questions||[]),...(bank.long_questions||[]),...bankNumericalRows(bank)]);
+  const evidence=await loadNumericalEvidence(questionBank,databaseQuestions||[],cachedWritten);
   for (const row of databaseQuestions || []) {
     const type = String(row.type || '').toUpperCase();
     if (type === 'MCQ') {
       const item = normalizeMcq(row);
       if (item) mcqs.push(item);
     } else if (type === 'SHORT') {
-      const item = normalizeSubjective(row, 3);
-      if (item) shortQuestions.push(item);
+      const numerical=isStoredNumerical(row,evidence);
+      const item=normalizeSubjective(row,numerical?5:3);
+      if(item){if(numerical&&item.modelAnswer)numericalQuestions.push({...item,subtype:'numerical'});else if(!numerical)shortQuestions.push(item);}
     } else if (type === 'LONG') {
-      const item = normalizeSubjective(row, 8);
-      if (item) {
-        longQuestions.push(item);
-        if (numericalSourceIds.get(row.metadata?.sourceSmartQuestionId) === item.q && item.modelAnswer) {
-          numericalQuestions.push({ ...item, subtype: 'numerical' });
-        }
-      }
+      const numerical=isStoredNumerical(row,evidence);
+      const item = normalizeSubjective(row,numerical?5:8);
+      if(item?.modelAnswer){if(numerical)numericalQuestions.push({...item,subtype:'numerical'});else longQuestions.push(item);}
     } else if (type === 'LETTER') {
       const item = normalizeExtended(row, 3);
       if (item) letterQuestions.push(item);
@@ -352,8 +338,8 @@ export async function generateChapterQuestionPaper(options: GenerateOptions): Pr
       const item = normalizeExtended(row, 3);
       if (item) grammarQuestions.push(item);
     } else if (type === 'NUMERICAL') {
-      const item = normalizeExtended(row, 5);
-      if (item) numericalQuestions.push(item);
+      const item = normalizeSubjective(row,5);
+      if(item?.modelAnswer)numericalQuestions.push({...item,subtype:'numerical'});
     }
   }
 
@@ -365,12 +351,14 @@ export async function generateChapterQuestionPaper(options: GenerateOptions): Pr
       if (item) mcqs.push(item);
     }
     for (const raw of bank.short_questions || []) {
-      const item = normalizeSubjective(raw, 3);
-      if (item) shortQuestions.push(item);
+      const numerical=isStoredNumerical(raw,evidence);
+      const item=normalizeSubjective(raw,numerical?5:3);
+      if(item){if(numerical&&item.modelAnswer)numericalQuestions.push({...item,subtype:'numerical'});else if(!numerical)shortQuestions.push(item);}
     }
     for (const raw of bank.long_questions || []) {
-      const item = normalizeSubjective(raw, 8);
-      if (item) longQuestions.push(item);
+      const numerical=isStoredNumerical(raw,evidence);
+      const item=normalizeSubjective(raw,numerical?5:8);
+      if(item?.modelAnswer){if(numerical)numericalQuestions.push({...item,subtype:'numerical'});else longQuestions.push(item);}
     }
     const extendedQs = bank.extended_questions || {};
     for (const raw of extendedQs['LETTER'] || []) {
@@ -385,9 +373,9 @@ export async function generateChapterQuestionPaper(options: GenerateOptions): Pr
       const item = normalizeExtended(raw, 3);
       if (item) grammarQuestions.push(item);
     }
-    for (const raw of extendedQs['NUMERICAL'] || []) {
-      const item = normalizeExtended(raw, 5);
-      if (item) numericalQuestions.push(item);
+    for (const raw of bankNumericalRows(bank)) {
+      const item=normalizeSubjective(raw,5);
+      if(item?.modelAnswer)numericalQuestions.push({...item,subtype:'numerical'});
     }
   }
 
@@ -428,7 +416,7 @@ export async function generateChapterQuestionPaper(options: GenerateOptions): Pr
     chapter: { id: chapter.id, name: chapter.name },
     gradeLevel: options.gradeLevel || subject.grade_levels?.[0] || '',
     ...pickDistinctQuestionGroups({
-      mcqs, shortQuestions, longQuestions, letterQuestions, vocabQuestions, grammarQuestions, numericalQuestions,
+      mcqs, shortQuestions:withoutNumericalCopies(shortQuestions,numericalQuestions), longQuestions:withoutNumericalCopies(longQuestions,numericalQuestions), letterQuestions, vocabQuestions, grammarQuestions, numericalQuestions,
     }, {
       mcqs: options.mcqCount, shortQuestions: options.shortCount, longQuestions: options.longCount,
       letterQuestions: options.letterCount || 0, vocabQuestions: options.vocabCount || 0,

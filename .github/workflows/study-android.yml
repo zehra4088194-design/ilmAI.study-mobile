@@ -45,7 +45,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: zehra4088194-design/ilmAI
-          ref: c89766a32704ac06eaa49b69b4229b472e1cfe7f
+          ref: 75988747a74f23d8a910fd47d65c1b1756b91cd7
           path: ci-server
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -103,6 +103,24 @@ jobs:
           if-no-files-found: error
       - name: Android lint
         run: ./gradlew --no-daemon :app:lintDebug
+
+      - name: Verify signed AAB build with throwaway CI key (not for distribution)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export STUDY_KEYSTORE="$RUNNER_TEMP/study-ci-upload.p12"
+          export STUDY_ALIAS=ci-upload
+          export STUDY_STORE_PASSWORD=ci-only-not-an-upload-key
+          export STUDY_KEY_PASSWORD="$STUDY_STORE_PASSWORD"
+          trap 'rm -f "$STUDY_KEYSTORE" app/build/outputs/bundle/release/app-release.aab' EXIT
+          keytool -genkeypair -keystore "$STUDY_KEYSTORE" -storetype PKCS12             -storepass:env STUDY_STORE_PASSWORD -keypass:env STUDY_KEY_PASSWORD             -alias "$STUDY_ALIAS" -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Study CI only"
+          ./gradlew --no-daemon --no-configuration-cache -PstudyPlayOrigin=https://app.ilmai.study -PstudyVersionCode=10001 :app:bundleRelease
+          bundle=app/build/outputs/bundle/release/app-release.aab
+          jarsigner -J-Duser.language=en -J-Duser.country=US -verify "$bundle" | tee "$RUNNER_TEMP/study-ci-signature.txt"
+          grep -F 'jar verified.' "$RUNNER_TEMP/study-ci-signature.txt"
+          expected="$(keytool -J-Duser.language=en -J-Duser.country=US -list -v -keystore "$STUDY_KEYSTORE" -storepass:env STUDY_STORE_PASSWORD -alias "$STUDY_ALIAS" | sed -n 's/^[[:space:]]*SHA256: //p' | head -1)"
+          actual="$(keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile "$bundle" | sed -n 's/^[[:space:]]*SHA256: //p' | head -1)"
+          test -n "$expected" && test "$actual" = "$expected"
 
       - name: Emulator smoke tests
         timeout-minutes: 12

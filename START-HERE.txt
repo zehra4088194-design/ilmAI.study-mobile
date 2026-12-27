@@ -1,21 +1,32 @@
-ilmAI Study 0.4.1 - Signed AAB builder for Windows
+ilmAI Study 0.5.1 - Signed AAB builder for Windows
 
-1. Extract this entire ZIP to a folder, for example E:\ilmAI-Study.
-2. Double-click BUILD-SIGNED-AAB.cmd.
-3. Enter a version code higher than the one already uploaded to Play Console.
-4. Enter your existing upload keystore path, alias, store password and key password.
-   Passwords are masked. Press Enter at key password to reuse the store password.
-5. Wait for the build. Dependencies download on the first run.
-6. The SIGNED-AAB folder opens after signature verification.
-   It contains ilmAI-Study-v<VERSION_CODE>-signed.aab.
+Existing Git checkout (open CMD in the repo folder):
+  git switch main
+  git pull --ff-only origin main
+  BUILD-SIGNED-AAB.cmd
 
-Requirements
-Windows PowerShell, internet, and Android SDK Platform 36.
-Install the SDK with Android Studio SDK Manager.
-The builder finds the standard SDK folder or uses ANDROID_HOME.
-It finds an installed JDK or downloads and checks JDK 17 automatically.
+Fresh checkout:
+  git clone https://github.com/zehra4088194-design/ilmAI.study-mobile.git
+  cd ilmAI.study-mobile
+  BUILD-SIGNED-AAB.cmd
 
-Use the existing Play upload keystore for an app update.
-The ZIP contains no private signing key. Keep your keystore and passwords private.
-The window stays open if a build fails, so you can read the error.
-No Play Console upload is performed.
+The builder prompts for:
+1. A version code higher than every previous Play Console build.
+2. The verified consumption-only HTTPS host (https://app.ilmai.study or https://play.ilmai.study).
+3. Public App signing key SHA-256 and public Upload key SHA-256 from Play Console > App integrity.
+4. Your existing upload keystore path and alias, then masked passwords.
+   Press Enter for key password to reuse the store password.
+5. Wait for tests and the build (dependencies download on the first run).
+6. SIGNED-AAB opens with ilmAI-Study-v<VERSION_CODE>-signed.aab after verification.
+
+Requirements: Windows PowerShell, internet, JDK 17/21, and Android SDK Platform 36.
+Install SDK Platform 36 through Android Studio. The builder finds the standard SDK folder
+or uses ANDROID_HOME, and finds an installed JDK or downloads and checks JDK 17.
+
+The dedicated Play host must run the compatible web backend, expose Digital Asset Links
+matching the Play App Signing certificate and block ordinary web checkout for Play users.
+See README for Coolify settings and deployment verification.
+
+Use the existing Play upload keystore for an app update; do not send or commit the private
+key or passwords. The public fingerprints are not passwords. No Play upload is performed.
+The window stays open if a build fails so you can read the message.
