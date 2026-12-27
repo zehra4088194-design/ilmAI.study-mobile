@@ -1,4 +1,4 @@
-param([switch]$Signed, [int]$VersionCode = 0, [switch]$BundleOnly, [string]$PlayOrigin = "", [string]$PlayFingerprint = "", [string]$UploadFingerprint = "")
+param([switch]$Signed, [int]$VersionCode = 0, [switch]$BundleOnly, [string]$PlayOrigin = "", [string]$PlayFingerprint = "", [string]$UploadFingerprint = "", [string]$KeystorePath = "", [string]$KeyAlias = "", [string]$PasswordFile = "")
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $cache = Join-Path $PSScriptRoot '.local-build'
@@ -109,6 +109,23 @@ function Assert-StudyConsumptionOnlyGuard([string]$GuardUri) {
     }
 }
 
+function Read-StudyDpapiPassword([string]$FilePath) {
+    if ($env:OS -ne 'Windows_NT') { throw 'DPAPI password files require Windows and the original Windows user.' }
+    if (!(Test-Path -LiteralPath $FilePath -PathType Leaf)) { throw 'DPAPI password file not found.' }
+    try {
+        $encrypted = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $FilePath).Path).Trim()
+        if ($encrypted -notmatch '^[0-9a-fA-F]+$' -or ($encrypted.Length % 2) -ne 0) { throw 'Invalid DPAPI ciphertext.' }
+        $secret = ConvertTo-SecureString -String $encrypted -ErrorAction Stop
+        try {
+            $password = [Net.NetworkCredential]::new('', $secret).Password
+            if (!$password) { throw 'Empty password.' }
+            return $password
+        } finally { $secret.Dispose() }
+    } catch {
+        throw 'Could not read the DPAPI password file under this Windows user. Use the original user/computer or regenerate it locally with Read-Host -AsSecureString.'
+    }
+}
+
 function Read-StudySecret([string]$Prompt) {
     $secret = Read-Host -Prompt $Prompt -AsSecureString
     try { return [Net.NetworkCredential]::new('', $secret).Password } finally { $secret.Dispose() }
@@ -136,16 +153,27 @@ try {
         foreach ($endpoint in @('/api/payments/create-session','/api/institution-plan-inquiry')) {
             Assert-StudyConsumptionOnlyGuard ($PlayOrigin + $endpoint)
         }
-        $keyPath = (Read-Host 'Path to the existing upload keystore for study.ilmai.mobile').Trim('"')
+        $keyPath = $KeystorePath
+        if (!$keyPath) { $keyPath = Read-Host 'Path to the existing upload keystore for study.ilmai.mobile' }
+        $keyPath = $keyPath.Trim('"')
         if (!(Test-Path -LiteralPath $keyPath -PathType Leaf)) { throw 'Keystore file missing.' }
         $env:STUDY_KEYSTORE = (Resolve-Path -LiteralPath $keyPath).Path
-        $env:STUDY_ALIAS = Read-Host 'Upload key alias'
-        $env:STUDY_STORE_PASSWORD = Read-StudySecret 'Store password'
-        $env:STUDY_KEY_PASSWORD = Read-StudySecret 'Key password (Enter for same password)'
-        if (!$env:STUDY_KEY_PASSWORD) { $env:STUDY_KEY_PASSWORD = $env:STUDY_STORE_PASSWORD }
+        if (!$KeyAlias) { $KeyAlias = Read-Host 'Upload key alias' }
+        $env:STUDY_ALIAS = $KeyAlias.Trim()
+        if ($PasswordFile) {
+            if ([IO.Path]::GetExtension($keyPath) -notin @('.p12','.pfx','.pkcs12')) {
+                throw 'DPAPI password-file mode uses one password for PKCS12 store and key. Use interactive mode for distinct key passwords.'
+            }
+            $env:STUDY_STORE_PASSWORD = Read-StudyDpapiPassword $PasswordFile
+            $env:STUDY_KEY_PASSWORD = $env:STUDY_STORE_PASSWORD
+        } else {
+            $env:STUDY_STORE_PASSWORD = Read-StudySecret 'Store password'
+            $env:STUDY_KEY_PASSWORD = Read-StudySecret 'Key password (Enter for same password)'
+            if (!$env:STUDY_KEY_PASSWORD) { $env:STUDY_KEY_PASSWORD = $env:STUDY_STORE_PASSWORD }
+        }
         if (!$env:STUDY_ALIAS -or !$env:STUDY_STORE_PASSWORD) { throw 'Missing signing details.' }
         $keyInfo = (& keytool.exe '-J-Duser.language=en' '-J-Duser.country=US' -list -v -keystore $env:STUDY_KEYSTORE -alias $env:STUDY_ALIAS '-storepass:env' STUDY_STORE_PASSWORD | Out-String)
-        if ($LASTEXITCODE -ne 0) { throw 'Could not open the existing upload key. Check the keystore path, alias and password.' }
+        if ($LASTEXITCODE -ne 0) { throw 'Could not open the existing upload key. Check the keystore path, alias and store password; use the existing DPAPI password file if available. No signing key was changed.' }
         if ((Get-StudyCertificateFingerprint $keyInfo) -cne $UploadFingerprint) { throw 'This keystore alias does not match the public Upload key certificate in Play Console. Use the existing upload key.' }
         $options += @("-PstudyVersionCode=$VersionCode","-PstudyPlayOrigin=$PlayOrigin",':app:bundleRelease')
         if (!$BundleOnly) { $options += ':app:assembleRelease' }
