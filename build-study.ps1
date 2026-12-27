@@ -72,6 +72,43 @@ function Get-StudyCertificateFingerprint([string]$CertificateOutput) {
     if (!$match.Success) { throw 'Could not read certificate SHA-256 fingerprint.' }
     return Normalize-StudyFingerprint $match.Groups[1].Value 'signing certificate'
 }
+function Assert-StudyConsumptionOnlyGuard([string]$GuardUri) {
+    if (!(Get-Command curl.exe -ErrorAction SilentlyContinue)) {
+        throw 'Windows curl.exe is required to verify the Play consumption-only guard.'
+    }
+    $responseFile = [IO.Path]::GetTempFileName()
+    try {
+        # curl.exe does not treat a 403 as a transport failure unless --fail is
+        # supplied. Read the status and complete body separately; PowerShell
+        # 5.1's Invoke-WebRequest can discard error response bodies.
+        # --disable must be first: ignore user curlrc options. No redirects.
+        try {
+            $httpStatus = (& curl.exe '--disable' '--silent' '--show-error' '--max-time' '20' '--max-redirs' '0' '--request' 'POST' '--header' 'Content-Type: application/json' '--data' '{}' '--output' $responseFile '--write-out' '%{http_code}' '--' $GuardUri | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0) { throw "curl.exe exited with code $LASTEXITCODE." }
+        } catch {
+            throw "Could not reach Play guard [$GuardUri]: $($_.Exception.GetBaseException().Message)"
+        }
+        if ($httpStatus -cne '403') {
+            throw "Play guard [$GuardUri] returned HTTP $httpStatus instead of HTTP 403; no redirects followed. Check the configured consumption-only host."
+        }
+        $responseText = [IO.File]::ReadAllText($responseFile)
+        if (!$responseText.TrimStart().StartsWith('{')) {
+            throw "Play guard [$GuardUri] returned HTTP 403 without a JSON object. Check network or hosting configuration."
+        }
+        try {
+            $result = ConvertFrom-Json -InputObject $responseText -ErrorAction Stop
+        } catch {
+            throw "Play guard [$GuardUri] returned HTTP 403 without valid JSON. Check network or hosting configuration."
+        }
+        if ($result -isnot [PSCustomObject] -or $result.status -isnot [string] -or $result.status -cne 'consumption_only') {
+            throw "Play guard [$GuardUri] returned HTTP 403 but JSON status was not consumption_only. Check PLAY_CONSUMPTION_ONLY_HOSTS."
+        }
+        Write-Host "Play consumption-only guard verified: $GuardUri (HTTP 403)."
+    } finally {
+        Remove-Item -LiteralPath $responseFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Read-StudySecret([string]$Prompt) {
     $secret = Read-Host -Prompt $Prompt -AsSecureString
     try { return [Net.NetworkCredential]::new('', $secret).Password } finally { $secret.Dispose() }
@@ -97,20 +134,7 @@ try {
         })
         if ($match.Count -eq 0) { throw 'Play origin does not verify this package and certificate. Deploy Digital Asset Links first.' }
         foreach ($endpoint in @('/api/payments/create-session','/api/institution-plan-inquiry')) {
-            $guarded = $false
-            try {
-                Invoke-WebRequest -UseBasicParsing -Uri ($PlayOrigin + $endpoint) -Method POST -ContentType 'application/json' -Body '{}' -TimeoutSec 20 -MaximumRedirection 0 -ErrorAction Stop | Out-Null
-            } catch {
-                if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 403) {
-                    $responseText = $_.ErrorDetails.Message
-                    if (!$responseText -and $_.Exception.Response -is [Net.HttpWebResponse]) {
-                        $reader = New-Object IO.StreamReader($_.Exception.Response.GetResponseStream())
-                        try { $responseText = $reader.ReadToEnd() } finally { $reader.Dispose() }
-                    }
-                    if ($responseText -match 'consumption_only') { $guarded = $true }
-                }
-            }
-            if (!$guarded) { throw "The Play host did not prove its consumption-only guard for $endpoint. Configure PLAY_CONSUMPTION_ONLY_HOSTS and redeploy." }
+            Assert-StudyConsumptionOnlyGuard ($PlayOrigin + $endpoint)
         }
         $keyPath = (Read-Host 'Path to the existing upload keystore for study.ilmai.mobile').Trim('"')
         if (!(Test-Path -LiteralPath $keyPath -PathType Leaf)) { throw 'Keystore file missing.' }

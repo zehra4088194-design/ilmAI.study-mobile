@@ -24,6 +24,12 @@ jobs:
       - name: Exercise production builder signing arguments on Windows PowerShell 5.1
         shell: powershell
         run: .\qa\check-windows-signing.ps1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify strict Play guard response handling in Windows PowerShell 5.1
+        shell: powershell
+        run: .\qa\check-windows-guard.ps1
   rewards:
     runs-on: ubuntu-latest
     timeout-minutes: 6
