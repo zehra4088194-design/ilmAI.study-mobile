@@ -27,6 +27,13 @@ public class RulesTest {
         assertEquals(10,Rules.adaptiveCount(9,10,12));
         assertEquals(2,Rules.adaptiveCount(10,10,2));
     }
+    @Test public void profileWritesNeverRequestPrivateColumns(){
+        assertEquals("id=eq."+ID+"&select=id",Rules.profileWriteFilter(ID,ID));
+        assertThrows(IllegalArgumentException.class,()->Rules.profileWriteFilter(ID,"12345678-aaaa-4444-8bcd-aabbccddeeee"));
+        assertThrows(IllegalArgumentException.class,()->Rules.profileWriteFilter("", ""));
+        assertThrows(IllegalArgumentException.class,()->Rules.profileWriteFilter(null,null));
+        assertThrows(IllegalArgumentException.class,()->Rules.profileWriteFilter(ID+"&select=*",ID+"&select=*"));
+    }
     @Test public void counts(){
         assertThrows(IllegalArgumentException.class,()->Rules.count("5.2",50));
         assertThrows(IllegalArgumentException.class,()->Rules.count("21",20));

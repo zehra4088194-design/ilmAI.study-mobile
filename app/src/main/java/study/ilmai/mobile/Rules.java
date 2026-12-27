@@ -9,6 +9,14 @@ final class Rules {
             uid.equals(owner) && "FREE".equals(tier) && allowed && verified>0 &&
             verified<=now && now-verified<10000;
     }
+    // PostgREST return=representation defaults to * unless a response projection is supplied.
+    // The private profile phone and link-code columns must stay unavailable to raw clients.
+    static String profileWriteFilter(String expectedId,String signedInId) {
+        if(expectedId==null || !expectedId.equals(signedInId) ||
+                !expectedId.matches("(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"))
+            throw new IllegalArgumentException("Account changed.");
+        return "id=eq."+expectedId+"&select=id";
+    }
     static boolean matchesQuery(String content,String query){
         String hay=content.toLowerCase(Locale.ROOT);
         for(String part:query.trim().toLowerCase(Locale.ROOT).split("\\s+"))if(!hay.contains(part))return false;

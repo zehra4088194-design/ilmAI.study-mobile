@@ -194,6 +194,10 @@ final class StudyApi {
         if(changed.length()!=1)throw new IOException("No matching record. Refresh and try again.");
         return changed.getJSONObject(0);
     }
+    JSONObject writeOwnProfile(String expectedId,JSONObject fields)throws Exception{
+        // Settings only need an acknowledgement, not all profile columns.
+        return write("profiles",Rules.profileWriteFilter(expectedId,id()),fields);
+    }
     JSONArray leaders()throws Exception{return new JSONArray(call(REST+"rpc/get_leaderboard","POST",obj("p_limit",30,"p_offset",0),token()));}
     JSONObject profile()throws Exception{
         String q="select=id,full_name,username,date_of_birth,gender,role,board,grade_level,early_learning_class,education_level,subscription_tier,subscription_expires_at,is_profile_complete,ai_onboarding_complete,university_program,university_semester,sponsored_institution_name,streak,bio,xp,level,total_study_time,preferred_language&id=eq."+enc(id())+"&limit=1";
