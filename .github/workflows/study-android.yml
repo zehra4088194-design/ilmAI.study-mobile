@@ -132,6 +132,8 @@ jobs:
           export STUDY_ALIAS=ci-upload
           export STUDY_STORE_PASSWORD=ci-only-not-an-upload-key
           export STUDY_KEY_PASSWORD="$STUDY_STORE_PASSWORD"
+          export STUDY_RC_PUBLIC_KEY=goog_ciStudyFixtureNotARealKey
+          export STUDY_RC_TEST_KEY=test_ciStudyFixtureNotARealKey
           trap 'rm -f "$STUDY_KEYSTORE" app/build/outputs/bundle/release/app-release.aab' EXIT
           keytool -genkeypair -keystore "$STUDY_KEYSTORE" -storetype PKCS12             -storepass:env STUDY_STORE_PASSWORD -keypass:env STUDY_KEY_PASSWORD             -alias "$STUDY_ALIAS" -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Study CI only"
           ./gradlew --no-daemon --no-configuration-cache -PstudyPlayOrigin=https://app.ilmai.study -PstudyVersionCode=10001 :app:bundleRelease
@@ -145,12 +147,26 @@ jobs:
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as bundle:
               manifest = bundle.read("base/manifest/AndroidManifest.xml")
+              dex = b"".join(bundle.read(name) for name in bundle.namelist() if name.startswith("base/dex/") and name.endswith(".dex"))
+          assert b"goog_ciStudyFixtureNotARealKey" in dex, "Release does not contain the configured Study SDK key"
+          assert b"test_ciStudyFixtureNotARealKey" not in dex, "Debug Test Store key leaked into signed release"
+          print("Signed AAB: release SDK override compiled; debug Test Store key absent")
           for name in (b"android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION", b"io.livekit.android.room.track.screencapture.ScreenCaptureService"):
               assert name not in manifest, f"Unused screen capture declaration: {name!r}"
           for name in (b"android.permission.CAMERA", b"android.permission.RECORD_AUDIO"):
               assert name in manifest, f"Missing room permission: {name!r}"
           print("Signed AAB manifest: unused screen capture absent; camera and microphone retained")
           PY
+
+      - name: Reject a Test Store key in the production override
+        shell: bash
+        run: |
+          set -eu
+          if STUDY_RC_PUBLIC_KEY=test_ciFixtureNotARealKey ./gradlew --no-daemon :app:tasks > /tmp/study-invalid-key.log 2>&1; then
+            echo "Invalid production key unexpectedly accepted"
+            exit 1
+          fi
+          grep -F "STUDY_RC_PUBLIC_KEY must be the public Google Play SDK key" /tmp/study-invalid-key.log
 
       - name: Emulator smoke tests
         timeout-minutes: 12

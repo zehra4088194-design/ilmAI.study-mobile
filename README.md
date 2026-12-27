@@ -31,6 +31,15 @@ BUILD-SIGNED-AAB.cmd
 
 For a fresh checkout, use `git clone https://github.com/zehra4088194-design/ilmAI.study-mobile.git`, change into that folder, then run the same builder. It writes a verified bundle under `SIGNED-AAB` after tests and lint pass. The version code must exceed every previously uploaded Play build. The existing package and upload key remain unchanged.
 
+**One RevenueCat project, two Android applications:** In the chosen shared RevenueCat project keep separate Google Play app entries for `study.ilmai.mobile` and `online.ilmai.app`. Each has its own public Google Play SDK key (`goog_...`); sharing a project and authenticated Supabase UUID does **not** mean sharing the same SDK key. Study always uses the `study_play` offering, while Online uses `online_play`. The existing Study public key is used by default, preserving the current build command. If the Study app entry in the selected project has a different public SDK key, set it locally in CMD before running the same signed builder:
+
+```cmd
+set "STUDY_RC_PUBLIC_KEY=goog_REPLACE_WITH_STUDY_ANDROID_PUBLIC_KEY"
+BUILD-SIGNED-AAB.cmd
+```
+
+Alternatively append `-RevenueCatPublicKey "goog_..."` to the usual signed builder command, including the existing Play certificate, keystore and DPAPI arguments. The value is not printed by the builder. Never enter the Online app key, Test Store key or confidential RevenueCat service/API key here. The override is embedded in the release only (the key is a client-public SDK key); no build/signing credentials or Play upload key are changed. Confirm both app entries belong to the same RevenueCat project in the console, and separately verify matching app IDs/products/webhooks and the live server catalog. No purchase or credit grant is enabled merely by changing the key. Keep project restore behavior and verified server identity requirements; test on a Play license tester without a real charge.
+
 1. Extract the whole distribution to a writable E: path, for example E:\ilmAI.study-mobile. Open the folder containing settings.gradle in Android Studio. Install Android SDK Platform 36 and Build Tools. The batch script detects an installed JDK 17 or 21. If it cannot find one, it downloads and verifies Temurin JDK 17 under .local-build on E:.
 2. Double-click build-study.bat to run checks and create app\build\outputs\apk\debug\app-debug.apk. The packaged ZIP contains the Gradle wrapper and both lesson bundles. The first run may download Gradle, Temurin JDK 17 and Maven dependencies to E:.
 3. Gradle caches, downloaded JDK, Android user files and temporary build files stay under .local-build beside the project. Set ANDROID_HOME to an SDK installed on E:, or install Platform 36 at E:\Android\Sdk. Android Studio has separate IDE and SDK cache settings.

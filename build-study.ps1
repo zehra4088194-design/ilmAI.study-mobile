@@ -1,4 +1,4 @@
-param([switch]$Signed, [int]$VersionCode = 0, [switch]$BundleOnly, [string]$PlayOrigin = "", [string]$PlayFingerprint = "", [string]$UploadFingerprint = "", [string]$KeystorePath = "", [string]$KeyAlias = "", [string]$PasswordFile = "")
+param([switch]$Signed, [int]$VersionCode = 0, [switch]$BundleOnly, [string]$PlayOrigin = "", [string]$PlayFingerprint = "", [string]$UploadFingerprint = "", [string]$KeystorePath = "", [string]$KeyAlias = "", [string]$PasswordFile = "", [string]$RevenueCatPublicKey = "")
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $cache = Join-Path $PSScriptRoot '.local-build'
@@ -130,9 +130,22 @@ function Read-StudySecret([string]$Prompt) {
     $secret = Read-Host -Prompt $Prompt -AsSecureString
     try { return [Net.NetworkCredential]::new('', $secret).Password } finally { $secret.Dispose() }
 }
+function Resolve-StudyRevenueCatPublicKey([string]$ExplicitKey, [string]$EnvironmentKey) {
+    $candidate = if ($ExplicitKey) { $ExplicitKey.Trim() } elseif ($EnvironmentKey) { $EnvironmentKey.Trim() } else { '' }
+    if (($ExplicitKey -or $EnvironmentKey) -and $candidate -cnotmatch '^goog_[A-Za-z0-9_-]{8,128}$') {
+        throw 'RevenueCat override must be the public Google Play SDK key for Study (goog_...). Never use a secret API key, Test Store key or the Online app key.'
+    }
+    return $candidate
+}
+$previousRevenueCatKey = [Environment]::GetEnvironmentVariable('STUDY_RC_PUBLIC_KEY','Process')
 try {
     $options = @('--no-daemon','--no-configuration-cache',':app:testDebugUnitTest',':app:lintDebug')
     if ($Signed) {
+        $selectedRevenueCatKey = Resolve-StudyRevenueCatPublicKey $RevenueCatPublicKey $previousRevenueCatKey
+        if ($selectedRevenueCatKey) {
+            $env:STUDY_RC_PUBLIC_KEY = $selectedRevenueCatKey
+            Write-Host 'Using the explicitly supplied Study Google Play public SDK key (value hidden).'
+        } else { Write-Host 'Using the existing Study app public SDK key. Only override it with the Study Android key from the shared RevenueCat project.' }
         if ($VersionCode -lt 1) { $VersionCode = [int](Read-Host 'Enter a version code higher than all previous Play builds') }
         if ($VersionCode -lt 1 -or $VersionCode -gt 2100000000) { throw 'Invalid version code.' }
         if (!$PlayOrigin) { $PlayOrigin = (Read-Host 'Play consumption-only origin (https://app.ilmai.study or https://play.ilmai.study)').Trim() }
@@ -177,7 +190,10 @@ try {
         if ((Get-StudyCertificateFingerprint $keyInfo) -cne $UploadFingerprint) { throw 'This keystore alias does not match the public Upload key certificate in Play Console. Use the existing upload key.' }
         $options += @("-PstudyVersionCode=$VersionCode","-PstudyPlayOrigin=$PlayOrigin",':app:bundleRelease')
         if (!$BundleOnly) { $options += ':app:assembleRelease' }
-    } else { $options += ':app:assembleDebug' }
+    } else {
+        if ($RevenueCatPublicKey) { throw 'RevenueCatPublicKey is only for signed production builds; debug Test Store has a separate configuration.' }
+        $options += ':app:assembleDebug'
+    }
     & .\gradlew.bat @options
     if ($LASTEXITCODE -ne 0) { throw 'Gradle checks or build failed.' }
     if ($Signed) {
@@ -195,6 +211,7 @@ try {
         if (!$BundleOnly) { Write-Host 'Release APK in app\build\outputs\apk\release.' }
     } else { Write-Host 'Debug APK in app\build\outputs\apk\debug\app-debug.apk' }
 } finally {
+    [Environment]::SetEnvironmentVariable('STUDY_RC_PUBLIC_KEY',$previousRevenueCatKey,'Process')
     foreach ($name in @('STUDY_STORE_PASSWORD','STUDY_KEY_PASSWORD','STUDY_ALIAS','STUDY_KEYSTORE')) {
         [Environment]::SetEnvironmentVariable($name,$null,'Process')
     }

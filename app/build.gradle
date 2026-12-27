@@ -10,6 +10,14 @@ if (playOrigin && !(playOrigin in ['https://app.ilmai.study', 'https://play.ilma
 if (System.getenv('STUDY_KEYSTORE') && !playOrigin) {
     throw new GradleException('Signed builds require -PstudyPlayOrigin pointing to the configured consumption-only Study host. See README.')
 }
+// Study and Online can share a RevenueCat project, but each Play app has its
+// own public Android SDK key. Preserve the existing Study key when no override
+// is supplied. A bad override never silently falls back to another project.
+def configuredRevenueCatKey = System.getenv('STUDY_RC_PUBLIC_KEY')
+def revenueCatPublicKey = configuredRevenueCatKey == null ? 'goog_HlcYXzCKlcWqRVzpoDRqJKWGfac' : configuredRevenueCatKey.trim()
+if (!revenueCatPublicKey.matches('goog_[A-Za-z0-9_-]{8,128}')) {
+    throw new GradleException('STUDY_RC_PUBLIC_KEY must be the public Google Play SDK key for study.ilmai.mobile (goog_...). Do not use a test, secret, or Online app key.')
+}
 def assetStatements = { origin ->
     if (!origin) return '[]'
     def json = groovy.json.JsonOutput.toJson([[relation: ['delegate_permission/common.handle_all_urls'], target: [namespace: 'web', site: origin]]])
@@ -32,7 +40,7 @@ android {
         buildConfigField 'String', 'SUPABASE_URL', '"https://bvbipddsowwivuynuuuu.supabase.co"'
         buildConfigField 'String', 'SUPABASE_KEY', '"sb_publishable_G9iGDu8ANBo5IIvRnbCXKA_L8HX6AeN"'
         buildConfigField 'String', 'STUDY_URL', '"https://ilmai.study"'
-        buildConfigField 'String', 'REVENUECAT_PUBLIC_KEY', '"goog_HlcYXzCKlcWqRVzpoDRqJKWGfac"'
+        buildConfigField 'String', 'REVENUECAT_PUBLIC_KEY', '""'
         buildConfigField 'String', 'ADMOB_APP_ID', '"ca-app-pub-7129832902167595~2187704582"'
         buildConfigField 'String', 'ADMOB_BANNER_ID', '"ca-app-pub-7129832902167595/2339424421"'
         buildConfigField 'String', 'ADMOB_REWARDED_ID', '"ca-app-pub-7129832902167595/4589862449"'
@@ -47,6 +55,7 @@ android {
         release {
             buildConfigField 'String', 'STUDY_WEB_ORIGIN', '"' + playOrigin + '"'
             resValue 'string', 'asset_statements', assetStatements(playOrigin)
+            buildConfigField 'String', 'REVENUECAT_PUBLIC_KEY', '"' + revenueCatPublicKey + '"'
             buildConfigField 'String', 'RC_TEST_KEY', '""'
             buildConfigField 'boolean', 'TEST_ADS', 'false'
             buildConfigField 'boolean', 'TEST_STORE', 'false'
