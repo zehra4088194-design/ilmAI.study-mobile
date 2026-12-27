@@ -8,6 +8,13 @@ $tokens = $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile(
     (Join-Path $PSScriptRoot '..\build-study.ps1'), [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw ($errors | Out-String) }
+$dpapiFunction = $ast.Find({
+    param($n)
+    $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $n.Name -ceq 'Read-StudyDpapiPassword'
+}, $true)
+if (!$dpapiFunction) { throw 'Production DPAPI reader not found.' }
+. ([scriptblock]::Create($dpapiFunction.Extent.Text))
 $commands = @($ast.FindAll({
     param($n)
     $n -is [System.Management.Automation.Language.CommandAst] -and
@@ -34,7 +41,14 @@ New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
     $env:STUDY_KEYSTORE = Join-Path $tmp 'ci-upload.p12'
     $env:STUDY_ALIAS = 'ci-upload'
-    $env:STUDY_STORE_PASSWORD = 'ci-only-not-a-play-upload-key'
+    $passwordFile = Join-Path $tmp 'fixture.dpapi'
+    $dummySecure = ConvertTo-SecureString ('ci-only-' + [Guid]::NewGuid().ToString('N')) -AsPlainText -Force
+    try { ConvertFrom-SecureString $dummySecure | Set-Content -LiteralPath $passwordFile -Encoding ascii } finally { $dummySecure.Dispose() }
+    $env:STUDY_STORE_PASSWORD = Read-StudyDpapiPassword $passwordFile
+    Set-Content -LiteralPath (Join-Path $tmp 'plaintext.txt') -Value 'invalid plaintext fixture' -Encoding ascii
+    $rejected = $false
+    try { $discard = Read-StudyDpapiPassword (Join-Path $tmp 'plaintext.txt') } catch { $rejected = $true }
+    if (!$rejected) { throw 'Plaintext password file unexpectedly accepted.' }
     $env:STUDY_KEY_PASSWORD = $env:STUDY_STORE_PASSWORD
     $bundle = Join-Path $tmp 'fixture.jar'
     & keytool.exe '-J-Duser.language=en' '-J-Duser.country=US' -genkeypair -keystore $env:STUDY_KEYSTORE -storetype PKCS12 '-storepass:env' STUDY_STORE_PASSWORD '-keypass:env' STUDY_KEY_PASSWORD -alias $env:STUDY_ALIAS -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Study Windows CI only'
@@ -58,7 +72,7 @@ try {
     if (!$selected.Success -or !$signed.Success -or $selected.Groups[1].Value -cne $signed.Groups[1].Value) {
         throw 'Signing key and archive fingerprints do not match.'
     }
-    Write-Host 'Windows PowerShell 5.1: all three actual production signing commands passed.'
+    Write-Host 'Windows PowerShell 5.1: DPAPI credential decoded, plaintext rejected and all three actual production signing commands passed.'
 } finally {
     foreach ($name in @('STUDY_STORE_PASSWORD','STUDY_KEY_PASSWORD','STUDY_ALIAS','STUDY_KEYSTORE')) {
         [Environment]::SetEnvironmentVariable($name,$null,'Process')
