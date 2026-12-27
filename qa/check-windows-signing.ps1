@@ -15,6 +15,22 @@ $dpapiFunction = $ast.Find({
 }, $true)
 if (!$dpapiFunction) { throw 'Production DPAPI reader not found.' }
 . ([scriptblock]::Create($dpapiFunction.Extent.Text))
+$revenueCatFunction = $ast.Find({
+    param($n)
+    $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $n.Name -ceq 'Resolve-StudyRevenueCatPublicKey'
+}, $true)
+if (!$revenueCatFunction) { throw 'Production RevenueCat override resolver not found.' }
+. ([scriptblock]::Create($revenueCatFunction.Extent.Text))
+if ((Resolve-StudyRevenueCatPublicKey '' '') -cne '') { throw 'No override must preserve the built-in Study key.' }
+if ((Resolve-StudyRevenueCatPublicKey '' 'goog_ciStudyFixture123') -cne 'goog_ciStudyFixture123') { throw 'Environment override lost.' }
+if ((Resolve-StudyRevenueCatPublicKey 'goog_ciExplicitStudy456' 'goog_ciStudyFixture123') -cne 'goog_ciExplicitStudy456') { throw 'Explicit override did not take precedence.' }
+foreach ($invalid in @('test_ciFixture','sk_ciFixture','goog_','GOOG_ciFixture123','bad"value',' ')) {
+    $rejected = $false
+    try { $discard = Resolve-StudyRevenueCatPublicKey $invalid '' } catch { $rejected = $true }
+    if (!$rejected) { throw 'Invalid public-key override accepted.' }
+}
+Write-Host 'Windows: Study public SDK key override precedence and rejection checks passed.'
 $commands = @($ast.FindAll({
     param($n)
     $n -is [System.Management.Automation.Language.CommandAst] -and
