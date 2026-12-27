@@ -10,6 +10,20 @@ concurrency:
   group: study-android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  windows-signing:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Exercise production builder signing arguments on Windows PowerShell 5.1
+        shell: powershell
+        run: .\qa\check-windows-signing.ps1
   rewards:
     runs-on: ubuntu-latest
     timeout-minutes: 6

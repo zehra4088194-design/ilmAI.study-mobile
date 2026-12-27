@@ -120,7 +120,7 @@ try {
         $env:STUDY_KEY_PASSWORD = Read-StudySecret 'Key password (Enter for same password)'
         if (!$env:STUDY_KEY_PASSWORD) { $env:STUDY_KEY_PASSWORD = $env:STUDY_STORE_PASSWORD }
         if (!$env:STUDY_ALIAS -or !$env:STUDY_STORE_PASSWORD) { throw 'Missing signing details.' }
-        $keyInfo = (& keytool.exe -J-Duser.language=en -J-Duser.country=US -list -v -keystore $env:STUDY_KEYSTORE -alias $env:STUDY_ALIAS -storepass:env STUDY_STORE_PASSWORD | Out-String)
+        $keyInfo = (& keytool.exe '-J-Duser.language=en' '-J-Duser.country=US' -list -v -keystore $env:STUDY_KEYSTORE -alias $env:STUDY_ALIAS '-storepass:env' STUDY_STORE_PASSWORD | Out-String)
         if ($LASTEXITCODE -ne 0) { throw 'Could not open the existing upload key. Check the keystore path, alias and password.' }
         if ((Get-StudyCertificateFingerprint $keyInfo) -cne $UploadFingerprint) { throw 'This keystore alias does not match the public Upload key certificate in Play Console. Use the existing upload key.' }
         $options += @("-PstudyVersionCode=$VersionCode","-PstudyPlayOrigin=$PlayOrigin",':app:bundleRelease')
@@ -130,9 +130,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Gradle checks or build failed.' }
     if ($Signed) {
         $bundle = 'app\build\outputs\bundle\release\app-release.aab'
-        $check = (& jarsigner.exe -J-Duser.language=en -J-Duser.country=US -verify $bundle | Out-String)
+        $check = (& jarsigner.exe '-J-Duser.language=en' '-J-Duser.country=US' -verify $bundle | Out-String)
         if ($LASTEXITCODE -ne 0 -or $check -notmatch 'jar verified\.') { throw 'Could not verify bundle signature.' }
-        $bundleInfo = (& keytool.exe -J-Duser.language=en -J-Duser.country=US -printcert -jarfile $bundle | Out-String)
+        $bundleInfo = (& keytool.exe '-J-Duser.language=en' '-J-Duser.country=US' -printcert -jarfile $bundle | Out-String)
         if ($LASTEXITCODE -ne 0 -or (Get-StudyCertificateFingerprint $bundleInfo) -cne $UploadFingerprint) { throw 'Signed bundle certificate does not match the Play Console upload key.' }
         $outputFolder = Join-Path $PSScriptRoot 'SIGNED-AAB'
         New-Item -ItemType Directory -Force -Path $outputFolder | Out-Null
