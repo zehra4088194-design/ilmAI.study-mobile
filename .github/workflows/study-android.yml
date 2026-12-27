@@ -141,6 +141,16 @@ jobs:
           expected="$(keytool -J-Duser.language=en -J-Duser.country=US -list -v -keystore "$STUDY_KEYSTORE" -storepass:env STUDY_STORE_PASSWORD -alias "$STUDY_ALIAS" | sed -n 's/^[[:space:]]*SHA256: //p' | head -1)"
           actual="$(keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile "$bundle" | sed -n 's/^[[:space:]]*SHA256: //p' | head -1)"
           test -n "$expected" && test "$actual" = "$expected"
+          python3 - "$bundle" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as bundle:
+              manifest = bundle.read("base/manifest/AndroidManifest.xml")
+          for name in (b"android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION", b"io.livekit.android.room.track.screencapture.ScreenCaptureService"):
+              assert name not in manifest, f"Unused screen capture declaration: {name!r}"
+          for name in (b"android.permission.CAMERA", b"android.permission.RECORD_AUDIO"):
+              assert name in manifest, f"Missing room permission: {name!r}"
+          print("Signed AAB manifest: unused screen capture absent; camera and microphone retained")
+          PY
 
       - name: Emulator smoke tests
         timeout-minutes: 12

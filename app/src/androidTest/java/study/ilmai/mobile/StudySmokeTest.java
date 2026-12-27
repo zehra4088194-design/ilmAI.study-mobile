@@ -27,6 +27,19 @@ public class StudySmokeTest {
         if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){EditText e=field(g.getChildAt(i),hint);if(e!=null)return e;}}
         return null;
     }
+    @Test public void appDoesNotRequestUnusedScreenCapture() throws Exception {
+        android.content.Context ctx=androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        android.content.pm.PackageManager pm=ctx.getPackageManager();
+        android.content.pm.PackageInfo info=pm.getPackageInfo(ctx.getPackageName(),android.content.pm.PackageManager.GET_PERMISSIONS | android.content.pm.PackageManager.GET_SERVICES);
+        assertNotNull(info.requestedPermissions);
+        java.util.List<String> permissions=java.util.Arrays.asList(info.requestedPermissions);
+        assertFalse(permissions.contains("android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"));
+        assertTrue(permissions.contains(android.Manifest.permission.CAMERA));
+        assertTrue(permissions.contains(android.Manifest.permission.RECORD_AUDIO));
+        if(info.services!=null)for(android.content.pm.ServiceInfo service:info.services){
+            assertNotEquals("io.livekit.android.room.track.screencapture.ScreenCaptureService",service.name);
+        }
+    }
     @Test public void digitalAssetStatementMatchesDebugSite() throws Exception {
         android.content.Context ctx=androidx.test.core.app.ApplicationProvider.getApplicationContext();
         org.json.JSONArray statements=new org.json.JSONArray(ctx.getString(R.string.asset_statements));
